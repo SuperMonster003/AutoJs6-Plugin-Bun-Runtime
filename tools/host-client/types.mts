@@ -1,5 +1,5 @@
 import { createHostClient, type HostClient, type ScreenInfo, type RuntimeAxios, type RuntimeShell, type RuntimeUi, type RuntimeFloaty, type RuntimeWeb,
-  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose } from "../../app/src/main/assets/autojs6/host-client.mjs";
+  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose, type RuntimeVideo, type RuntimeAudio } from "../../app/src/main/assets/autojs6/host-client.mjs";
 
 const host: HostClient = await createHostClient();
 const traditional: string = await host.opencc("汉语", "s2t");
@@ -185,3 +185,10 @@ await configurator.show();
 const composeError: RuntimeCompose.ComposeError = new host.global.ComposeError("bad", "INVALID_ARGUMENT");
 // @ts-expect-error floaty.window takes a layout
 host.floaty.window();
+const screenRecording: RuntimeVideo.ScreenRecording = await host.video.record(null, { audio: "none", onStop: info => info.path });
+const recorded: RuntimeVideo.RecordResult = await screenRecording.stop();
+const trimmed: RuntimeVideo.ProcessResult = await host.audio.trim("/sdcard/a.m4a", { start: 0, end: 1000, onProgress: p => p.percent });
+const voice: RuntimeVideo.Recording = await host.audio.record({ format: "m4a" });
+const probed: RuntimeAudio.API["probe"] = host.audio.probe;
+// @ts-expect-error trim takes options
+host.video.trim("/sdcard/a.mp4");

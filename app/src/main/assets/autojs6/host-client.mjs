@@ -42,7 +42,8 @@ export const HOST_API_METHODS = Object.freeze({
   "epub.control": Object.freeze(["open","start","poll","cancel","close"]),
   "theme.control": Object.freeze(["get","set","reset","libraries","activate","deactivate","next","state","current"]),
   "gallery.control": Object.freeze(["open","start","poll","cancel","close"]),
-  "camera.control": Object.freeze(["open","start","poll","cancel","close","frame"]),
+  "camera.control": Object.freeze(["open","start","poll","cancel","close","frame","recycle"]),
+  "mediastudio.control": Object.freeze(["open","start","poll","cancel","close"]),
   "batchrename.control": Object.freeze(["open","start","poll","cancel","close"]),
   "speech.control": Object.freeze(["open","start","poll","cancel","uploadBegin","uploadChunk","uploadDiscard","close"]),
   "tts.control": Object.freeze(["open","invoke","drain","stopTask","close"]),
@@ -20463,6 +20464,179 @@ function __autojs6_bun_host_info() {
   // End shared camera facade.
 // END GENERATED CAMERA FACADE
 
+// BEGIN GENERATED MEDIA STUDIO FACADE
+  // Shared media studio facade (3-Slate Studio P1.6, board Q22 (B) / Q30 (A)). Node main threads, Workers and Bun share it
+  // over the host's `media_studio` bridge module: operations of an execution-owned client (open / start / poll / close)
+  // named after Rhino's methods (`video.trim`, `video.trimAsync`, `audio.record`, `record.stop`, ...). Arguments, results,
+  // codes and the capabilities a call declares are those of Rhino's `video` / `audio`; every member answers a Promise. A
+  // function stays here and travels as a marker: `options.onProgress` of a processing call receives its `progress` events
+  // (a throw stops them, and the call then rejects with it unless the task failed), `options.onStop` of a recording the
+  // one `event` after it ended; the poll keeps the script alive meanwhile, as Rhino's onStop does.
+  function __autojs6_create_media_studio(call) {
+    let opening = null, generation = 0, pumping = false, wake = null;
+    const records = new Map();
+    function MediaStudioError(message, code, taskId) {
+      if (!(this instanceof MediaStudioError)) return new MediaStudioError(message, code, taskId);
+      const text = message === undefined || message === null ? "" : String(message);
+      Object.defineProperty(this, "message", {value: text, writable: true, configurable: true, enumerable: false});
+      this.code = code === undefined || code === null ? "INTERNAL_ERROR" : String(code);
+      this.taskId = typeof taskId === "number" ? taskId : null;
+      const stack = new Error(text).stack;
+      if (typeof stack === "string") Object.defineProperty(this, "stack", {value: stack, writable: true, configurable: true, enumerable: false});
+    }
+    MediaStudioError.prototype = Object.create(Error.prototype, {
+      constructor: {value: MediaStudioError, writable: true, configurable: true},
+      name: {value: "MediaStudioError", writable: true, configurable: true},
+      toString: {value() { return this.name + " [" + this.code + (this.taskId === null ? "" : ", task " + this.taskId) + "]: " + this.message; }, writable: true, configurable: true}
+    });
+    function failure(value) {
+      if (value instanceof MediaStudioError) return value;
+      const message = value && value.message !== undefined ? String(value.message) : String(value);
+      const error = new MediaStudioError(message, String(value?.code || "INTERNAL_ERROR").replace(/^ERR_AUTOJS6_MEDIA_STUDIO_/, ""), value?.taskId);
+      for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
+      return error;
+    }
+    const raw = (method, args, permissions = []) => Promise.resolve().then(() =>
+      call("media_studio", method, args, {timeoutMs: 10000, permissions})).catch(error => { throw failure(error); });
+    // Rhino's capabilities of a call (host MediaStudioScriptCapabilities): recording sound also needs media + media.recording.
+    const sound = value => value === undefined || value === null || value === false || value === "none" ? false
+      : typeof value === "object" && !Array.isArray(value) ? sound(value.source ?? "microphone") : true;
+    const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
+    function permissions(method, args) {
+      if (method === "video.record") return sound(args.find(plain)?.audio) ? ["screen_capture", "media", "media.recording"] : ["screen_capture"];
+      if (method === "audio.record") return ["media", "media.recording"];
+      if (method.startsWith("record.") || /^(video|audio)[.](isAvailable|version)$/.test(method)) return [];
+      return ["media"];
+    }
+    const sleep = ms => new Promise(resolve => {
+      const timer = setTimeout(resolve, ms);
+      wake = () => { clearTimeout(timer); resolve(); };
+    });
+    const image = value => value && typeof value === "object" ? Object.freeze(value) : value;
+    async function client() {
+      if (!opening) {
+        const epoch = generation;
+        const pending = raw("open", []).then(async value => {
+          if (epoch !== generation) { await raw("close", [value.id]).catch(() => {}); throw new MediaStudioError("media studio client closed", "INTERNAL_ERROR"); }
+          return value.id;
+        });
+        opening = pending;
+        pending.catch(() => { if (opening === pending) opening = null; });
+      }
+      return opening;
+    }
+    function forget(record) { records.delete(record.key); record.fragments = []; }
+    function settle(record, error, value) { forget(record); record.settled = true; error ? record.reject(error) : record.resolve(value); }
+    function recording(info, video) {
+      const control = action => run("record." + action, [info.id]);
+      const api = {id: info.id, path: info.path, stop: () => control("stop"), cancel: () => control("cancel"), status: () => control("status")};
+      if (video) api.capture = () => control("capture").then(image);
+      return Object.freeze(api);
+    }
+    function progress(record, value) {
+      if (record.settled || record.thrown || !record.callback) return;
+      const fail = error => { if (!record.settled && !record.thrown) record.thrown = {error}; else throw error; };
+      try {
+        const result = record.callback(value);
+        if (result && typeof result.then === "function") result.then(null, fail);
+      } catch (error) { fail(error); }
+    }
+    function route(record, event) {
+      if (event.type === "progress") return progress(record, event.value);
+      if (event.type === "event") {
+        if (record.kind !== "recording") return;
+        forget(record);
+        // Off the poll: a throw of onStop is the script's uncaught error, as a listener's.
+        const callback = record.callback;
+        setTimeout(() => callback(event.value), 0);
+        return;
+      }
+      if (event.type === "reject") return settle(record, failure(event.value));
+      if (event.type !== "resolve" || record.kind === "recording") return;
+      if (record.kind === "record") {
+        const handle = recording(event.value || {}, record.method === "video.record");
+        if (!record.callback) return settle(record, null, handle);
+        // The record operation stays polled until its onStop event.
+        record.kind = "recording"; record.settled = true; record.resolve(handle);
+        return;
+      }
+      if (record.thrown) return settle(record, record.thrown.error);
+      settle(record, null, event.value);
+    }
+    async function pump() {
+      if (pumping || !records.size) return;
+      pumping = true; const epoch = generation;
+      try {
+        const id = await client();
+        for (let idle = 0; epoch === generation && records.size;) {
+          const batch = await raw("poll", [id, [...records.keys()]]);
+          if (epoch !== generation) break;
+          for (const part of batch) {
+            const record = records.get(part.id); if (!record) continue;
+            record.fragments.push(Buffer.from(part.data, "base64"));
+            if (part.last) {
+              const event = JSON.parse(Buffer.concat(record.fragments).toString("utf8")); record.fragments = [];
+              route(record, event);
+            }
+          }
+          if (batch.length) { idle = 0; continue; }
+          await sleep(Math.min(200, 25 * 2 ** Math.min(3, idle++)));
+        }
+      } catch (error) {
+        if (epoch === generation) {
+          const reason = failure(error);
+          for (const record of [...records.values()]) record.kind === "recording" ? forget(record) : settle(record, reason);
+          const old = opening; opening = null; generation++;
+          old?.then(id => raw("close", [id])).catch(() => {});
+        }
+      } finally { pumping = false; if (records.size && epoch === generation) setTimeout(pump, 0); }
+    }
+    async function start(method, args) {
+      const list = [...args];
+      while (list.length && list[list.length - 1] === undefined) list.pop();
+      const kind = method === "video.record" || method === "audio.record" ? "record" : "operation";
+      const holder = list.find(value => plain(value) && typeof value[kind === "record" ? "onStop" : "onProgress"] === "function");
+      let payload;
+      try {
+        payload = JSON.parse(JSON.stringify(list, (key, value) => typeof value === "function" ? {__autojs6Callback: true} : value));
+      } catch (error) {
+        throw new MediaStudioError(method + ": arguments must be JSON values (" + (error?.message ?? error) + ")", "INVALID_OPTIONS");
+      }
+      const epoch = generation;
+      const id = await client();
+      const descriptor = await raw("start", [id, method, payload], permissions(method, payload));
+      if (epoch !== generation) throw new MediaStudioError("media studio client closed", "INTERNAL_ERROR");
+      const record = {key: descriptor.id, kind, method, fragments: [], settled: false, thrown: null,
+        callback: holder ? holder[kind === "record" ? "onStop" : "onProgress"] : null};
+      const result = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
+      records.set(record.key, record);
+      if (pumping) wake?.(); else setTimeout(pump, 0);
+      return result;
+    }
+    const run = (method, args) => Promise.resolve().then(() => start(method, args));
+    const operation = (method, map) => map ? (...args) => run(method, args).then(map) : (...args) => run(method, args);
+    function members(module, processing) {
+      const api = {MediaStudioError};
+      for (const name of ["isAvailable", "version", "tasks", "cancelAll", "record"]) api[name] = operation(module + "." + name);
+      for (const name of processing) {
+        const map = module === "video" && name === "frame" ? image : null;
+        api[name] = operation(module + "." + name, map);
+        api[name + "Async"] = operation(module + "." + name + "Async", map);
+      }
+      return api;
+    }
+    const video = members("video", ["probe", "trim", "concat", "speed", "transform", "overlay", "frames", "frame", "thumbnail",
+      "toGif", "extractAudio", "removeAudio", "transcode", "compose", "burnSubtitles"]);
+    video.subtitles = Object.freeze({
+      parse: operation("video.subtitles.parse"), parseAsync: operation("video.subtitles.parseAsync"),
+      write: operation("video.subtitles.write"), writeAsync: operation("video.subtitles.writeAsync")
+    });
+    const audio = members("audio", ["probe", "trim", "concat", "mix", "volume", "convert", "speed"]);
+    return Object.freeze({video: Object.freeze(video), audio: Object.freeze(audio)});
+  }
+  // End shared media studio facade.
+// END GENERATED MEDIA STUDIO FACADE
+
 export async function createHostClient(options = {}) {
   const socket = options.socket ?? globalThis.process?.env?.AUTOJS6_HOST_BRIDGE_SOCKET;
   const fetcher = options.fetch ?? globalThis.fetch;
@@ -20560,7 +20734,7 @@ export async function createHostClient(options = {}) {
     // A grant also answers a second Node module, named in the request (api-coverage P4.1b): the notice extras of
     // notifications.post, powerManager of device.control and automator / auto of accessibility.control (P4.4, Q183 (a)).
     const shared = {notice: 'notifications.post', power_manager: 'device.control', automator: 'accessibility.control', auto: 'accessibility.control'}[module];
-    const capability = shared ? shared : module === 'aiAgent' ? 'agent.control' : module === 'batch_rename' ? 'batchrename.control' : module === 'java' ? 'java.interop' : module === 'android' ? 'android.objects' : module === 'media' ? (HOST_API_METHODS['media.control'].includes(method) ? 'media.control' : 'device.audio') : module === 'media_store' ? 'media.library' : module === 'events' ? 'events.observe' : module === 'notifications' ? 'notifications.post' : module === 'plugin_tools' ? 'plugintools.control' : module + '.control', timeoutMs = options.timeoutMs ?? 10000;
+    const capability = shared ? shared : module === 'aiAgent' ? 'agent.control' : module === 'batch_rename' ? 'batchrename.control' : module === 'media_studio' ? 'mediastudio.control' : module === 'java' ? 'java.interop' : module === 'android' ? 'android.objects' : module === 'media' ? (HOST_API_METHODS['media.control'].includes(method) ? 'media.control' : 'device.audio') : module === 'media_store' ? 'media.library' : module === 'events' ? 'events.observe' : module === 'notifications' ? 'notifications.post' : module === 'plugin_tools' ? 'plugintools.control' : module + '.control', timeoutMs = options.timeoutMs ?? 10000;
     // Installs, uninstalls and plugin tools wait for the user or the tool up to 15 min and 5 s, as in Node, and so do terminal
     // commands and waitFor (AutoJs6 api-coverage P4.3); other tasks 120 s.
     const limit = module === 'installer' || module === 'plugin_tools' || module === 'terminal' ? 905000 : 120000;
@@ -20957,10 +21131,13 @@ export async function createHostClient(options = {}) {
     ai: __autojs6_create_ai(automationCall),
     epub: __autojs6_create_epub(automationCall),
     gallery: pluginFamily.gallery,
-    // Rhino's camera through 3-Prism Camera (camera.control, P1.5): the frame loop recycles each frame with image.process or
-    // image.files, so analyze without either rejects NOT_GRANTED (Q31 (a)); close("pluginUi") ends the script (Q7 (a)).
-    camera: __autojs6_create_camera(automationCall, {recycle: image => images.recycle(image), exit: () => systemFamily.system.exit(),
-      missing: () => grants.has("image.process") || grants.has("image.files") ? [] : ["image.process"]}),
+    // Rhino's camera through 3-Prism Camera (camera.control, P1.5): the frame loop recycles each frame with the host's
+    // camera.recycle, so camera.control alone is enough (Q31 (b)); close("pluginUi") ends the script (Q7 (a)).
+    camera: __autojs6_create_camera(automationCall, {exit: () => systemFamily.system.exit(),
+      recycle: image => automationCall("camera", "recycle", [image], {timeoutMs: 5000, permissions: ["camera"]})}),
+    // Rhino's video / audio (mediastudio.control, 3-Slate Studio P1.6): recording by AutoJs6, processing by 3-Slate Studio;
+    // the host checks the screen.capture / screen.record grants of a recording (Q32 (a)).
+    ...__autojs6_create_media_studio(automationCall),
     speech: __autojs6_create_speech(automationCall),
     tts: __autojs6_create_tts(automationCall),
     java,
