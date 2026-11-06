@@ -4,6 +4,14 @@
 
 ******
 
+# v0.23.0
+
+###### 2026/11/06
+
+* `新增` host.camera 與 AutoJs6 腳本的 camera 模塊一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 打開會話後逐幀分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每一幀在回呼結束後自動回收, 處理不及時新幀替換舊幀並計入丟幀數; 需要新增的 camera.control 授權, 分析幀另需 image.process 或 image.files 授權; samples/camera-frames.bun.js 示範逐幀分析與拍照
+* `新增` 相機會話關閉時 close 事件給出原因 (script, host, pluginUi, cameraDisconnected, policy, error); 用戶在 3-Prism Camera 的界面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 腳本相同
+* `優化` 相機分析的拉幀與逐幀回收不計入每次執行 1024 次宿主調用的上限, 長時間分析不會因此中斷
+
 # v0.22.0
 
 ###### 2026/11/01

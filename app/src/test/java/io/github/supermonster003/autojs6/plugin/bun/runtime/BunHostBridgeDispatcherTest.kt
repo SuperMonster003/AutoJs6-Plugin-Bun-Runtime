@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 /** The android.jar `org.json` stubs are unusable on the JVM, so replies are checked as the exact strings the bridge emits. */
 class BunHostBridgeDispatcherTest {
     @Test
-    fun streamingKeepsUniqueCallIdsWithoutExhaustingTheOrdinaryCallBudget() = listOf("agent.control", "ai.control", "flow.control", "speech.control", "epub.control", "gallery.control", "batchrename.control", "mail.control", "console.control").forEach { capability ->
+    fun streamingKeepsUniqueCallIdsWithoutExhaustingTheOrdinaryCallBudget() = listOf("agent.control", "ai.control", "flow.control", "speech.control", "epub.control", "gallery.control", "camera.control", "batchrename.control", "mail.control", "console.control").forEach { capability ->
         val ids = mutableSetOf<String>()
         val dispatcher = BunHostBridgeDispatcher(listOf(capability, "device.info"), BunHostBrokerInvoker { id, _, _ ->
             assertTrue(ids.add(id))
@@ -25,6 +25,27 @@ class BunHostBridgeDispatcherTest {
         assertEquals(200, dispatcher.handle(request("POST", "/v1/$capability")).status)
         dispatcher.close()
         assertEquals(503, dispatcher.handle(request("POST", "/v1/$capability")).status)
+    }
+
+    @Test
+    fun recyclingOneImageHandleIsNotChargedButOtherImageCallsAre() = listOf("image.process", "image.files").forEach { capability ->
+        val dispatcher = BunHostBridgeDispatcher(listOf(capability), BunHostBrokerInvoker { _, _, _ -> """{"value":true}""" }, maxCalls = 2)
+        val recycle = """{"method":"recycle","args":[{"id":"image-5f0c","__autojs6ImageHandle":"image-5f0c"}]}"""
+        repeat(1100) { assertEquals(200, dispatcher.handle(request("POST", "/v1/$capability", recycle)).status) }
+        assertEquals(0, dispatcher.relayedCalls)
+        // Anything but that exact shape is an ordinary call: another method, a second handle, extra options or mismatched ids.
+        listOf(
+            """{"method":"recycle","args":[{"id":"a","__autojs6ImageHandle":"a"},{"id":"b","__autojs6ImageHandle":"b"}]}""",
+            """{"method":"recycle","args":[{"id":"a","__autojs6ImageHandle":"b"}]}""",
+        ).forEach { assertEquals(200, dispatcher.handle(request("POST", "/v1/$capability", it)).status) }
+        assertEquals(2, dispatcher.relayedCalls)
+        assertEquals(429, dispatcher.handle(request("POST", "/v1/$capability", """{"method":"recycle","args":[{"id":"a","__autojs6ImageHandle":"a"},{}]}""")).status)
+        assertEquals(429, dispatcher.handle(request("POST", "/v1/$capability", """{"method":"clip","args":[{"id":"a","__autojs6ImageHandle":"a"}]}""")).status)
+        assertEquals(200, dispatcher.handle(request("POST", "/v1/$capability", recycle)).status)
+        // Only the two image capabilities: the same body elsewhere is charged.
+        val other = BunHostBridgeDispatcher(listOf("device.info"), BunHostBrokerInvoker { _, _, _ -> """{"value":true}""" }, maxCalls = 1)
+        assertEquals(200, other.handle(request("POST", "/v1/device.info", recycle)).status)
+        assertEquals(429, other.handle(request("POST", "/v1/device.info", recycle)).status)
     }
 
     private val calls = CopyOnWriteArrayList<Triple<String, String, String>>()

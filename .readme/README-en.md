@@ -239,6 +239,14 @@ The roadmap answers two questions: what works now and what comes next. Checked i
 
 ******
 
+#### v0.23.0
+
+_2026/11/06_
+
+- `Feature` host.camera matches the camera module of AutoJs6 scripts (requires 3-Prism Camera 1.0.0 or later and AutoJs6 6.8.1 or later): list lenses, take pictures, and open a session to analyze frames one by one and control the flash, zoom, exposure and focus, with results returned as Promise values; each frame is recycled automatically when its callback ends, and when a script falls behind, newer frames replace older ones and are counted as dropped; the new camera.control authorization is required, and analyzing frames also requires the image.process or image.files authorization; samples/camera-frames.bun.js demonstrates frame analysis and taking a picture
+- `Feature` When a camera session closes, the close event reports the reason (script, host, pluginUi, cameraDisconnected, policy, error); when the user takes over the camera in the 3-Prism Camera interface (pluginUi), the current execution ends, as in AutoJs6 scripts
+- `Improvement` Fetching and recycling camera analysis frames does not count toward the limit of 1024 host calls per execution, so long analyses are not cut off by it
+
 #### v0.22.0
 
 _2026/11/01_
@@ -267,12 +275,6 @@ _2026/11/01_
 _2026/10/22_
 
 - `Feature` ai.agent task controls, events and registered-script context/results for Node.js, Bun and Workers, with explicit authorization for packaged applications
-
-#### v0.20.0
-
-_2026/10/22_
-
-- `Feature` AI text generation, streaming, model catalog and persistent sessions for Node.js, Bun and Workers, with cancellation and per-app consent in 3-Stone AI for packaged apps
 
 ##### For more release history
 

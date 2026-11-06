@@ -1424,6 +1424,16 @@ They are the shared Node facades: `colors.theme` of the JS tools core and the pl
 
 See Documentation `api/runtimeApis.md` for signatures. `node tools/host-client/sync-plugin-family.mjs --check` verifies the shared implementation and declarations; `node --test tools/host-client/plugin-family.test.mjs` runs the client regressions.
 
+## Camera (2026-11-06, 3-Prism Camera P1.5)
+
+`host.camera` is Node's `camera` module (`require("camera")` / `autojs6:camera`) under the independent, default-off `camera.control` grant, listed in the official section of the host's plugin settings. It needs 3-Prism Camera 1.0.0 or later and host 6.8.1 (build 6641 or later); without the plugin, calls reject with the `PLUGIN_NOT_INSTALLED` CameraError. Members, options, error codes and close reasons are Rhino's `camera`, and every member returns a Promise: `isAvailable`, `capabilities`, `list`, `requestPermission`, `capture` / `captureAsync` and `open`, whose session has `analyze` / `stopAnalysis`, `capture`, torch, flash, zoom, exposure and focus controls, `state`, `close` and the `frame` / `dropped` / `error` / `close` events.
+
+- `analyze(callback, options)` pulls the newest frame in a loop. The frame image is valid until the callback (or the Promise it returns) settles and is then recycled; frames that arrive meanwhile replace each other and count in `dropped`. Recycling needs `image.process` or `image.files`: without either grant, `analyze` rejects with `NOT_GRANTED` and `missingCapabilities: ["image.process"]` (Q31 (a)). Pictures from `capture` are the script's to recycle.
+- `camera.control` calls and the recycle of a single image handle are not charged to the ordinary 1024-call execution quota (Q32 (a)); grant, size, concurrency and per-RPC deadline checks remain. Other image calls made from a frame callback are ordinary calls.
+- There is no preview view in a JS runtime: `preview` / `stopPreview` reject with `UNSUPPORTED`. Close reasons are `script`, `host`, `pluginUi`, `cameraDisconnected`, `policy` and `error`; `pluginUi` (the plugin's viewfinder took the camera) ends the execution after the close listeners ran (Q7 (a)).
+
+`node tools/host-client/sync-camera.mjs --check` verifies that the facade and declarations equal Node's; `node --test tools/host-client/camera.test.mjs` runs the client regressions.
+
 ## Mail accounts, messages and watches (2026-10-21)
 
 Node 1.27.0 exposes `mail` / `autojs6:mail` and explicit `$autojs.mail` in the main thread, with the same facade in CommonJS, ESM and nested Workers. Bun 0.16.0 exposes `host.mail` under the independent, default-off `mail.control` grant. The 57 registered root names cover default-account forwarding, provider presets and saved-account queries. Network operations return Promises; Async names are aliases and `folder()` is a local helper. Clients also support folder/message/attachment helpers and observable watches.

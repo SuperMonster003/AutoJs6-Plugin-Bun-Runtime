@@ -42,6 +42,7 @@ export const HOST_API_METHODS = Object.freeze({
   "epub.control": Object.freeze(["open","start","poll","cancel","close"]),
   "theme.control": Object.freeze(["get","set","reset","libraries","activate","deactivate","next","state","current"]),
   "gallery.control": Object.freeze(["open","start","poll","cancel","close"]),
+  "camera.control": Object.freeze(["open","start","poll","cancel","close","frame"]),
   "batchrename.control": Object.freeze(["open","start","poll","cancel","close"]),
   "speech.control": Object.freeze(["open","start","poll","cancel","uploadBegin","uploadChunk","uploadDiscard","close"]),
   "tts.control": Object.freeze(["open","invoke","drain","stopTask","close"]),
@@ -20158,6 +20159,310 @@ function __autojs6_bun_host_info() {
   // End shared plugin family facades.
 // END GENERATED PLUGIN FAMILY FACADE
 
+// BEGIN GENERATED CAMERA FACADE
+  // Shared camera facade (3-Prism Camera P1.5, appendix D Q21 (a)). Node main threads, Workers and Bun share it over the
+  // host's `camera` bridge module: operations of an execution-owned client (open / start / poll / cancel / close) and
+  // `frame(sessionId)`, the pull of the newest analysis frame. Codes, options and close reasons are Rhino's `camera`; a
+  // frame handle is recycled when its callback returns (D11) and close("pluginUi") ends the script after the close
+  // listeners ran (Q7 (a)). hooks: `recycle(image)` releases a handle, `exit()` ends the script, `missing()` lists the
+  // grants the frame loop lacks (Bun, Q31).
+  function __autojs6_create_camera(call, hooks = {}) {
+    let opening = null, generation = 0, pumping = false, wake = null;
+    const records = new Map();
+    function CameraError(message, code, details) {
+      if (!(this instanceof CameraError)) return new CameraError(message, code, details);
+      const text = message === undefined || message === null ? "" : String(message);
+      Object.defineProperty(this, "message", {value: text, writable: true, configurable: true, enumerable: false});
+      this.code = code === undefined || code === null ? "INTERNAL" : String(code);
+      const source = details !== null && typeof details === "object" ? details : {};
+      this.details = {
+        holder: source.holder === undefined ? null : source.holder,
+        cameraId: source.cameraId === undefined ? null : source.cameraId,
+        limit: source.limit === undefined ? null : source.limit,
+        reason: source.reason === undefined ? null : source.reason
+      };
+      const stack = new Error(text).stack;
+      if (typeof stack === "string") Object.defineProperty(this, "stack", {value: stack, writable: true, configurable: true, enumerable: false});
+    }
+    CameraError.prototype = Object.create(Error.prototype, {
+      constructor: {value: CameraError, writable: true, configurable: true},
+      name: {value: "CameraError", writable: true, configurable: true},
+      toString: {value() { return this.name + " [" + this.code + "]: " + this.message; }, writable: true, configurable: true}
+    });
+    function failure(value) {
+      if (value instanceof CameraError) return value;
+      const message = value && value.message !== undefined ? String(value.message) : String(value);
+      const error = new CameraError(message, String(value?.code || "INTERNAL").replace(/^ERR_AUTOJS6_CAMERA_/, ""), {reason: message});
+      for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
+      return error;
+    }
+    const invalid = message => new CameraError(message, "INVALID_ARGUMENT", {reason: message});
+    const closedError = label => new CameraError(label + ": the camera session is closed", "SESSION_CLOSED", {reason: "closed"});
+    const raw = (method, args) => Promise.resolve().then(() =>
+      call("camera", method, args, {timeoutMs: 10000, permissions: ["camera"]})).catch(error => { throw failure(error); });
+    const sleep = (ms, keepAlive) => new Promise(resolve => {
+      const timer = setTimeout(resolve, ms);
+      if (!keepAlive) timer?.unref?.();
+      wake = () => { clearTimeout(timer); resolve(); };
+    });
+    const release = image => Promise.resolve().then(() => hooks.recycle ? hooks.recycle(image) :
+      call("images", "recycle", [image], {timeoutMs: 5000, permissions: ["image"]})).catch(() => {});
+    const handle = image => image && typeof image === "object" ? Object.freeze(image) : null;
+    async function client() {
+      if (!opening) {
+        const epoch = generation;
+        const pending = raw("open", []).then(async value => {
+          if (epoch !== generation) { await raw("close", [value.id]).catch(() => {}); throw new CameraError("Camera client closed", "SESSION_CLOSED"); }
+          return value.id;
+        });
+        opening = pending;
+        pending.catch(() => { if (opening === pending) opening = null; });
+      }
+      return opening;
+    }
+    function forget(record) { records.delete(record.key); record.cleanup?.(); record.cleanup = null; record.fragments = []; }
+    function settle(record, error, value) { forget(record); error ? record.reject(error) : record.resolve(value); }
+    function route(record, event) {
+      if (record.kind === "session") {
+        if (event.type === "error") record.session.fail(failure(event.value));
+        else if (event.type === "close") { forget(record); record.session.ended(event.value == null ? "error" : String(event.value)); }
+        return;
+      }
+      if (event.type === "reject") return settle(record, failure(event.value));
+      if (event.type !== "resolve") return;
+      if (record.kind !== "open") return settle(record, null, event.value);
+      record.cleanup?.(); record.cleanup = null;
+      record.kind = "session"; record.session = newSession(record, event.value || {});
+      record.resolve(record.session.api);
+    }
+    async function pump() {
+      if (pumping || !records.size) return;
+      pumping = true; const epoch = generation;
+      try {
+        const id = await client();
+        for (let idle = 0; epoch === generation && records.size;) {
+          const batch = await raw("poll", [id, [...records.keys()]]);
+          if (epoch !== generation) break;
+          for (const part of batch) {
+            const record = records.get(part.id); if (!record) continue;
+            record.fragments.push(Buffer.from(part.data, "base64"));
+            if (part.last) {
+              const event = JSON.parse(Buffer.concat(record.fragments).toString("utf8")); record.fragments = [];
+              route(record, event);
+            }
+          }
+          if (batch.length) { idle = 0; continue; }
+          // An open session only waits for its error / close events: those polls do not keep the script alive.
+          const busy = [...records.values()].some(record => record.kind !== "session" || record.session.analyzing());
+          await sleep(Math.min(200, 25 * 2 ** Math.min(3, idle++)), busy);
+        }
+      } catch (error) {
+        if (epoch === generation) {
+          const reason = failure(error);
+          for (const record of [...records.values()]) {
+            if (record.kind === "session") { forget(record); record.session.fail(reason); record.session.ended("error"); }
+            else settle(record, reason);
+          }
+          const old = opening; opening = null; generation++;
+          old?.then(id => raw("close", [id])).catch(() => {});
+        }
+      } finally { pumping = false; if (records.size && epoch === generation) setTimeout(pump, 0); }
+    }
+    function callDeadline(options) {
+      if (options === null || options === undefined) return {};
+      if (typeof options !== "object") throw invalid("callOptions must be an object");
+      if (options.signal !== undefined && (!options.signal || typeof options.signal.addEventListener !== "function" || typeof options.signal.removeEventListener !== "function"))
+        throw invalid("callOptions.signal must be an AbortSignal");
+      if (options.timeoutMs != null && (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 2147483647))
+        throw invalid("callOptions.timeoutMs must be an integer in 1..2147483647");
+      return options;
+    }
+    function attachCancellation(record, id, options) {
+      const cancel = error => {
+        if (!records.has(record.key) || record.kind === "session") return;
+        raw("cancel", [id, record.key]).catch(() => {});
+        settle(record, error);
+      };
+      const onAbort = () => cancel(new CameraError("Camera operation cancelled", "CANCELLED", {reason: "aborted"}));
+      options.signal?.addEventListener("abort", onAbort, {once: true});
+      const timer = options.timeoutMs == null ? null : setTimeout(() => cancel(new CameraError("Camera operation timed out", "TIMEOUT", {reason: "timeoutMs"})), options.timeoutMs);
+      record.cleanup = () => { options.signal?.removeEventListener("abort", onAbort); if (timer != null) clearTimeout(timer); };
+      if (options.signal?.aborted) onAbort();
+    }
+    async function start(method, args, callOptions, kind = "operation") {
+      const options = callDeadline(callOptions);
+      if (options.signal?.aborted) throw new CameraError("Camera operation cancelled", "CANCELLED", {reason: "aborted"});
+      const epoch = generation;
+      const id = await client();
+      const descriptor = await raw("start", [id, method, args]);
+      if (epoch !== generation) throw new CameraError("Camera client closed", "SESSION_CLOSED");
+      const record = {key: descriptor.id, kind, fragments: []};
+      const result = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
+      records.set(record.key, record); attachCancellation(record, id, options);
+      if (pumping) wake?.(); else setTimeout(pump, 0);
+      return result;
+    }
+    const options = (value, label) => {
+      if (value === undefined || value === null) return null;
+      if (typeof value !== "object" || Array.isArray(value)) throw invalid(label + ": options must be an object");
+      return value;
+    };
+    function newSession(record, info) {
+      const key = record.key, listeners = new Map();
+      let closed = false, reason = null, dropped = 0, run = null, queue = Promise.resolve();
+      const enqueue = action => { const result = queue.then(action); queue = result.catch(() => {}); return result; };
+      function emit(name, ...values) {
+        const entries = listeners.get(name) || [];
+        for (const entry of [...entries]) {
+          if (entry.once) listeners.set(name, (listeners.get(name) || []).filter(x => x !== entry));
+          try { entry.listener.apply(api, values); } catch (error) { setTimeout(() => { throw error; }, 0); }
+        }
+        return entries.length > 0;
+      }
+      function add(name, listener, once) {
+        if (typeof listener !== "function") throw new TypeError("Camera listener must be a function");
+        listeners.set(String(name), [...(listeners.get(String(name)) || []), {listener, once}]); return api;
+      }
+      function remove(name, listener) {
+        if (listener === undefined) listeners.delete(String(name));
+        else listeners.set(String(name), (listeners.get(String(name)) || []).filter(x => x.listener !== listener));
+        return api;
+      }
+      const ensure = label => { if (closed) throw closedError(label); };
+      const control = (method, args) => Promise.resolve().then(() => { ensure(method); return start("session." + method, [key, ...args]); });
+      function stopRun() {
+        const current = run; run = null;
+        if (!current) return Promise.resolve();
+        current.stopped = true; current.wake?.();
+        return current.done;
+      }
+      function loop(callback) {
+        const current = {stopped: false, wake: null};
+        const pause = ms => new Promise(resolve => { const timer = setTimeout(resolve, ms); current.wake = () => { clearTimeout(timer); resolve(); }; });
+        current.done = (async () => {
+          let pending = null;
+          try {
+            for (let idle = 0; !current.stopped && !closed;) {
+              const next = raw("frame", [key]);
+              if (pending) { await pending; pending = null; }
+              const frame = await next;
+              if (!frame) { await pause(Math.min(50, 2 + 4 * idle++)); continue; }
+              idle = 0;
+              const image = handle(frame.image), meta = frame.meta || {};
+              if (current.stopped || closed) { pending = release(image); break; }
+              const total = Number(meta.dropped) || 0;
+              if (total > dropped) { dropped = total; emit("dropped", total, Number(meta.seq) - 1); } else dropped = total;
+              try {
+                if (callback) await callback.call(api, image, meta);
+                if ((listeners.get("frame") || []).length) emit("frame", image, meta);
+              } catch (error) { setTimeout(() => { throw error; }, 0); }
+              finally { pending = release(image); }
+            }
+          } catch (error) {
+            const reason = failure(error);
+            if (!current.stopped && !closed && reason.code !== "SESSION_CLOSED") {
+              if (run === current) run = null;
+              start("session.stopAnalysis", [key]).catch(() => {});
+              emit("error", reason);
+            }
+          } finally { if (pending) await pending; }
+        })();
+        return current;
+      }
+      const api = {
+        get holder() { return info.holder ?? null; },
+        get dropped() { return dropped; },
+        get reason() { return reason; },
+        isClosed: () => closed,
+        on: (name, listener) => add(name, listener, false),
+        addListener: (name, listener) => add(name, listener, false),
+        once: (name, listener) => add(name, listener, true),
+        off: (name, listener) => remove(name, listener),
+        removeListener: (name, listener) => remove(name, listener),
+        removeAllListeners: name => { name === undefined ? listeners.clear() : listeners.delete(String(name)); return api; },
+        listenerCount: name => (listeners.get(String(name)) || []).length,
+        preview: () => Promise.reject(new CameraError("camera preview needs a view: JS runtimes have none, use analyze", "UNSUPPORTED", {reason: "preview"})),
+        stopPreview: () => Promise.reject(new CameraError("camera preview needs a view: JS runtimes have none, use analyze", "UNSUPPORTED", {reason: "preview"})),
+        analyze(...args) {
+          if (args.length > 2) return Promise.reject(invalid("analyze takes (callback?, options?), got " + args.length + " arguments"));
+          const first = args[0], callback = typeof first === "function" ? first : null;
+          if (!callback && args.length === 2 && first !== undefined && first !== null)
+            return Promise.reject(invalid("analyze: callback must be a function, got " + typeof first));
+          const missing = hooks.missing?.() || [];
+          if (missing.length) {
+            const error = new CameraError("analyze recycles every frame and needs the " + missing.join(" or ") + " grant", "NOT_GRANTED", {reason: "grant"});
+            error.missingCapabilities = [...missing];
+            return Promise.reject(error);
+          }
+          let parsed;
+          try { parsed = options(callback || args.length === 2 ? args[1] : first, "analyze"); } catch (error) { return Promise.reject(error); }
+          return enqueue(async () => {
+            ensure("analyze");
+            await stopRun();
+            await start("session.analyze", [key, parsed]);
+            if (closed) throw closedError("analyze");
+            dropped = 0; run = loop(callback);
+            return api;
+          });
+        },
+        stopAnalysis: () => enqueue(async () => {
+          if (closed) return api;
+          await stopRun();
+          await start("session.stopAnalysis", [key]);
+          return api;
+        }),
+        capture: captureOptions => Promise.resolve().then(() => control("capture", [options(captureOptions, "capture")])).then(handle),
+        captureAsync: captureOptions => api.capture(captureOptions),
+        torch: on => control("torch", [on]).then(() => api),
+        flashMode: mode => control("flashMode", [mode]).then(() => api),
+        zoom: ratio => control("zoom", [ratio]).then(() => api),
+        zoomLinear: linear => control("zoomLinear", [linear]).then(() => api),
+        exposure: index => control("exposure", [index]).then(() => api),
+        zoomState: () => control("zoomState", []),
+        exposureState: () => control("exposureState", []),
+        focusAt: (x, y, focusOptions) => control("focusAt", [x, y, focusOptions === undefined ? null : focusOptions]),
+        state: () => start("session.state", [key]),
+        close: () => enqueue(async () => {
+          if (closed) return;
+          await stopRun();
+          try { await start("session.close", [key]); } catch (error) {
+            // Closed by the plugin meanwhile: its close event carries the reason.
+            if (failure(error).code === "SESSION_CLOSED") return;
+            throw error;
+          }
+          ended("script");
+        }),
+        toString: () => "CameraSession { holder: " + (info.holder ?? null) + ", closed: " + closed + (reason === null ? "" : ", reason: " + reason) + " }"
+      };
+      function ended(value) {
+        if (closed) return;
+        closed = true; reason = value;
+        stopRun();
+        try { emit("close", value); } finally {
+          if (value === "pluginUi" && hooks.exit) try { Promise.resolve(hooks.exit()).catch(() => {}); } catch (_) {}
+        }
+      }
+      return {
+        api: Object.freeze(api), ended,
+        analyzing: () => run !== null,
+        fail: error => { if (!closed) emit("error", error); }
+      };
+    }
+    const api = {
+      CameraError,
+      isAvailable: callOptions => start("isAvailable", [], callOptions),
+      capabilities: callOptions => start("capabilities", [], callOptions),
+      list: callOptions => start("list", [], callOptions),
+      requestPermission: callOptions => start("requestPermission", [], callOptions),
+      capture: (captureOptions, callOptions) => Promise.resolve().then(() => start("capture", [options(captureOptions, "capture")], callOptions)).then(handle),
+      captureAsync: (captureOptions, callOptions) => api.capture(captureOptions, callOptions),
+      open: (openOptions, callOptions) => Promise.resolve().then(() => start("openSession", [options(openOptions, "open")], callOptions, "open"))
+    };
+    return Object.freeze(api);
+  }
+  // End shared camera facade.
+// END GENERATED CAMERA FACADE
+
 export async function createHostClient(options = {}) {
   const socket = options.socket ?? globalThis.process?.env?.AUTOJS6_HOST_BRIDGE_SOCKET;
   const fetcher = options.fetch ?? globalThis.fetch;
@@ -20652,6 +20957,10 @@ export async function createHostClient(options = {}) {
     ai: __autojs6_create_ai(automationCall),
     epub: __autojs6_create_epub(automationCall),
     gallery: pluginFamily.gallery,
+    // Rhino's camera through 3-Prism Camera (camera.control, P1.5): the frame loop recycles each frame with image.process or
+    // image.files, so analyze without either rejects NOT_GRANTED (Q31 (a)); close("pluginUi") ends the script (Q7 (a)).
+    camera: __autojs6_create_camera(automationCall, {recycle: image => images.recycle(image), exit: () => systemFamily.system.exit(),
+      missing: () => grants.has("image.process") || grants.has("image.files") ? [] : ["image.process"]}),
     speech: __autojs6_create_speech(automationCall),
     tts: __autojs6_create_tts(automationCall),
     java,

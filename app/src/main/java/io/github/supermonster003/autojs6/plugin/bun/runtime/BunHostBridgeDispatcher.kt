@@ -70,8 +70,10 @@ internal class BunHostBridgeDispatcher(
             // Speech and EPUB have long-running sessions and chunked results. Keep size, grant and concurrency
             // checks, but do not charge every transport fragment to the finite ordinary-call budget. Neither is the
             // console output of the host client (console.control, AutoJs6 api-coverage P4.3), whose text the host bounds. The
-            // gallery and batch rename clients poll while a viewer is open or a user decides (P4.5).
-            if (capability !in setOf("agent.control", "ai.control", "flow.control", "speech.control", "epub.control", "gallery.control", "batchrename.control", "mail.control", "console.control") && attempted.incrementAndGet() > maxCalls) {
+            // gallery and batch rename clients poll while a viewer is open or a user decides (P4.5). The camera client pulls
+            // one frame per call while an analysis runs and recycles each frame when its callback returns (3-Prism Camera P1.5,
+            // Q32 (a)); a bare recycle only frees a handle of this execution, so it is not charged either.
+            if (capability !in STREAMING && !isRecycle(capability, requestJson) && attempted.incrementAndGet() > maxCalls) {
                 return error(429, capability, TOO_MANY_REQUESTS, "Call limit of $maxCalls per execution reached")
             }
             val resultJson = try {
@@ -144,6 +146,17 @@ internal class BunHostBridgeDispatcher(
     companion object {
         const val INFO_PATH = "/v1/info"
         const val CALL_PREFIX = "/v1/"
+
+        private val STREAMING = setOf(
+            "agent.control", "ai.control", "flow.control", "speech.control", "epub.control", "gallery.control", "camera.control",
+            "batchrename.control", "mail.control", "console.control",
+        )
+
+        /** Exactly the body of the host client's images.recycle for one handle: {"method":"recycle","args":[{"id":ID,"__autojs6ImageHandle":ID}]}. */
+        private val RECYCLE = Regex("""\{"method":"recycle","args":\[\{"id":"([A-Za-z0-9_.:-]{1,128})","__autojs6ImageHandle":"\1"\}\]\}""")
+
+        private fun isRecycle(capability: String, requestJson: String) =
+            (capability == "image.process" || capability == "image.files") && RECYCLE.matches(requestJson)
 
         private const val INVALID_REQUEST = BunRuntimeContract.HOST_CALL_ERROR_INVALID_REQUEST
         private const val NOT_GRANTED = BunRuntimeContract.HOST_CALL_ERROR_NOT_GRANTED
