@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import {createHostClient, HOST_API_METHODS} from '../../app/src/main/assets/autojs6/host-client.mjs';
 
 // host.camera is the facade of Node's camera module (tools/host-client/sync-camera.mjs keeps them equal). Every camera call
-// is an automation task of camera.control (start, then poll for the result); each frame is recycled with image.process or
-// image.files, in exactly the body the plugin's dispatcher leaves out of the ordinary-call budget (Q32 (a)).
-const RECYCLE = /^\{"method":"recycle","args":\[\{"id":"([A-Za-z0-9_.:-]{1,128})","__autojs6ImageHandle":"\1"\}\]\}$/;
+// is an automation task of camera.control (start, then poll for the result), and so is the recycle of each frame: the host's
+// camera.recycle needs no image grant (Q31 (b)), and camera.control calls stay out of the ordinary-call budget (Q32 (a)).
 function backend(grants) {
   const transports = new Map(), clients = new Map(), sessions = new Map(), calls = [], recycled = [], bodies = []; let next = 0;
   const image = (width = 640, height = 480) => { const id = 'image-' + ++next; return {id, __autojs6ImageHandle: id, channels: 4, width, height}; };
@@ -24,6 +23,12 @@ function backend(grants) {
       return found;
     }
     if (method === 'cancel') return true;
+    if (method === 'recycle') {
+      assert.equal(args.length, 1);
+      assert.equal(args[0].__autojs6ImageHandle, args[0].id);
+      recycled.push(args[0].id);
+      return true;
+    }
     assert.equal(method, 'start');
     const [client, name, input] = args, id = 'op-' + ++next;
     if (name === 'openSession') {
@@ -64,14 +69,14 @@ const until = async (condition, label) => {
 };
 
 test('host.camera is the Node camera module over camera.control', async () => {
-  assert.deepEqual(HOST_API_METHODS['camera.control'], ['open', 'start', 'poll', 'cancel', 'close', 'frame']);
+  assert.deepEqual(HOST_API_METHODS['camera.control'], ['open', 'start', 'poll', 'cancel', 'close', 'frame', 'recycle']);
   const {host} = await client(['device.info']);
   assert.deepEqual(Object.keys(host.camera), ['CameraError', 'isAvailable', 'capabilities', 'list', 'requestPermission', 'capture', 'captureAsync', 'open']);
   await assert.rejects(host.camera.isAvailable(), error => error instanceof host.camera.CameraError && error.code === 'NOT_GRANTED' && error.capability === 'camera.control');
 });
 
-test('the frame loop recycles every frame with image.process in the uncharged body', async () => {
-  const {host, fake} = await client(['camera.control', 'image.process']);
+test('the frame loop recycles every frame with camera.recycle under camera.control alone', async () => {
+  const {host, fake} = await client(['camera.control']);
   assert.equal(await host.camera.isAvailable(), true);
   assert.deepEqual(await host.camera.list(), [{id: '0', facing: 'back'}]);
   const session = await host.camera.open({resolution: '640x480'}), seen = [];
@@ -79,21 +84,28 @@ test('the frame loop recycles every frame with image.process in the uncharged bo
   await new Promise(resolve => session.analyze((image, meta) => { seen.push(image.width + ':' + meta.seq); if (seen.length === 3) resolve(); }));
   await until(() => fake.recycled.length === 3, 'three recycles');
   assert.deepEqual(seen, ['640:1', '640:2', '640:3']);
-  assert(fake.bodies.every(body => RECYCLE.test(body)), fake.bodies.join('\n'));
+  assert.equal(new Set(fake.recycled).size, 3);
+  assert.deepEqual(fake.bodies, []);
+  const recycles = fake.calls.filter(x => x.action === 'start' && x.method === 'recycle');
+  assert.equal(recycles.length, 3);
+  assert(recycles.every(x => x.timeoutMs === 5000 && x.args.length === 1));
   const picture = await session.capture();
   assert.equal(picture.width, 4000);
   const reasons = []; session.on('close', reason => reasons.push(reason));
   await session.close();
   await until(() => reasons.length === 1, 'close event');
   assert.deepEqual(reasons, ['script']);
-  assert(fake.calls.filter(x => x.action === 'start').every(x => x.timeoutMs === 10000));
+  assert(fake.calls.filter(x => x.action === 'start' && x.method !== 'recycle').every(x => x.timeoutMs === 10000));
   assert(fake.calls.some(x => x.method === 'frame'));
 });
 
-test('analyze needs an image grant to recycle frames; other members do not', async () => {
-  const {host} = await client(['camera.control']);
+test('an image grant changes nothing: frames are still recycled through camera.control', async () => {
+  const {host, fake} = await client(['camera.control', 'image.process', 'image.files']);
   const session = await host.camera.open();
-  await assert.rejects(session.analyze(() => {}), error => error.code === 'NOT_GRANTED' && error.missingCapabilities?.includes('image.process'));
+  let frames = 0;
+  await new Promise(resolve => session.analyze(() => { if (++frames === 3) resolve(); }));
+  await until(() => fake.recycled.length === 3, 'three recycles');
+  assert.deepEqual(fake.bodies, []);
   assert.equal((await session.capture()).height, 3000);
   await assert.rejects(session.preview(), error => error.code === 'UNSUPPORTED');
   await session.close();
