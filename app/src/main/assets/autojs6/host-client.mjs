@@ -6117,8 +6117,8 @@ function createStorage(dispatch) {
 // BEGIN GENERATED SPEECH FACADE
   // Shared speech facade. All runtimes keep their sessions and callbacks on their own JS thread.
   function __autojs6_create_speech(call) {
-    let opening = null, generation = 0, pumping = false;
-    const records = new Map();
+    let opening = null, generation = 0, pumping = false, watching = null;
+    const records = new Map(), hits = [];
     function SpeechError(message = "", code = "INTERNAL") {
       const failure = new Error(String(message));
       Object.setPrototypeOf(failure, SpeechError.prototype);
@@ -6153,6 +6153,14 @@ function createStorage(dispatch) {
         return entry;
       });
       return copy;
+    }
+    function plain(value) {
+      JSON.stringify(value, (_, entry) => {
+        if (typeof entry === "number" && !Number.isFinite(entry) || ["function", "symbol", "bigint"].includes(typeof entry))
+          throw SpeechError("Options must contain finite JSON values", "INVALID_OPTIONS");
+        return entry;
+      });
+      return value ?? null;
     }
     async function client() {
       if (!opening) {
@@ -6210,7 +6218,22 @@ function createStorage(dispatch) {
       }
       emit(record, event.type, event.type === "endpoint" ? undefined : value);
     }
+    function residentEnd(record, error) {
+      forget(record);
+      if (watching?.record === record) watching = null;
+      record.state.settle(error);
+    }
     function route(record, event) {
+      if (record.kind === "resident") {
+        if (event.type === "ready") record.state.settle();
+        else if (event.type === "hit") {
+          for (const entry of [...hits]) {
+            try { entry.listener(event.value); } catch (error) { setTimeout(() => { throw error; }, 0); }
+          }
+        } else if (event.type === "error") record.error = failure(event.value);
+        else if (event.type === "end") residentEnd(record, record.error || (event.value?.reason === "cancelled" ? null : SpeechError("Resident watch ended", "SESSION_CLOSED")));
+        return;
+      }
       if (record.kind === "operation") {
         if (event.type === "progress") {
           try { record.progress?.(...event.value); } catch (error) { setTimeout(() => { throw error; }, 0); }
@@ -6263,6 +6286,7 @@ function createStorage(dispatch) {
         if (epoch === generation) {
           for (const record of [...records.values()]) {
             if (record.kind === "operation") settle(record, failure(error));
+            else if (record.kind === "resident") residentEnd(record, failure(error));
             else { deliverSession(record, {type: "error", value: error}); deliverSession(record, {type: "end", value: {reason: "error"}}); }
           }
           const old = opening; opening = null; generation++;
@@ -6276,6 +6300,7 @@ function createStorage(dispatch) {
         return raw("cancel", [id, record.key]).catch(error => {
         if (!records.has(record.key)) return;
         if (record.kind === "operation") settle(record, error);
+        else if (record.kind === "resident") residentEnd(record, error);
         else { deliverSession(record, {type: "error", value: error}); deliverSession(record, {type: "end", value: {reason: "error"}}); }
         });
       };
@@ -6296,12 +6321,20 @@ function createStorage(dispatch) {
       const deadline = callDeadline(options, startedAt);
       const epoch = generation; check(options.signal, epoch);
       const id = await client(); check(options.signal, epoch, deadline);
-      const descriptor = await raw("start", [id, method, args]);
+      const descriptor = await raw("start", [id, method, args]).catch(error => {
+        // AutoJs6 6.8.0 and earlier do not know the operations of speech contract version 3.
+        if (/Unknown speech operation/.test(error?.message)) throw SpeechError("speech." + method + " requires AutoJs6 6.8.1 or later", "FEATURE_UNAVAILABLE");
+        throw error;
+      });
       if (epoch !== generation) { await raw("close", [id]).catch(() => {}); check(null, epoch); }
       let record, result;
       if (descriptor.kind === "operation") {
         record = {key: descriptor.id, kind: "operation", progress, fragments: []};
         result = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
+      } else if (descriptor.kind === "resident") {
+        record = {key: descriptor.id, kind: "resident", state: prepared, error: null, fragments: []};
+        prepared.record = record; result = prepared.ready;
+        if (prepared.cancelled) Promise.resolve().then(() => raw("cancel", [id, record.key])).catch(() => {});
       } else {
         record = newSession(descriptor, options);
         record.thenListen = prepared?.thenListen;
@@ -6381,8 +6414,64 @@ function createStorage(dispatch) {
       });
       record.handle = Object.freeze(handle); return record;
     }
+    function residentEvent(name) {
+      if (name !== "hit") throw SpeechError('speech.resident has only the "hit" event, not "' + String(name).slice(0, 40) + '"', "INVALID_OPTIONS");
+    }
+    function residentListener(listener) {
+      if (typeof listener !== "function") throw SpeechError("'listener' must be a function", "INVALID_OPTIONS");
+      return listener;
+    }
+    function watchResident() {
+      if (watching) return watching.ready;
+      const state = watching = {record: null, cancelled: false};
+      state.ready = new Promise((resolve, reject) => {
+        let done = false;
+        state.settle = error => { if (!done) { done = true; error ? reject(error) : resolve(); } };
+      });
+      start("resident.watch", [], {}, undefined, state).catch(error => {
+        if (watching === state) watching = null;
+        state.settle(error);
+      });
+      return state.ready;
+    }
+    async function unwatchResident(state) {
+      state.cancelled = true;
+      const record = state.record;
+      if (!record || !records.has(record.key)) return;
+      const id = await client();
+      await raw("cancel", [id, record.key]);
+    }
+    const resident = Object.freeze({
+      get: options => start("resident.get", [], options),
+      set: (config, options) => start("resident.set", [plain(config)], options),
+      enable: options => start("resident.enable", [], options),
+      disable: options => start("resident.disable", [], options),
+      get enabled() { return start("resident.enabled", []).then(value => value === true, () => false); },
+      on(name, listener) {
+        residentEvent(name);
+        const entry = {listener: residentListener(listener)};
+        hits.push(entry);
+        return watchResident().then(() => undefined, error => {
+          const index = hits.indexOf(entry);
+          if (index >= 0) hits.splice(index, 1);
+          throw error;
+        });
+      },
+      off(name, listener) {
+        residentEvent(name);
+        if (listener == null) hits.length = 0;
+        else {
+          residentListener(listener);
+          for (let i = hits.length - 1; i >= 0; i--) if (hits[i].listener === listener) { hits.splice(i, 1); break; }
+        }
+        if (hits.length || !watching) return Promise.resolve();
+        const state = watching; watching = null;
+        return unwatchResident(state);
+      }
+    });
     const api = {
       SpeechError,
+      resident,
       isAvailable: options => start("isAvailable", [], options),
       capabilities: options => start("capabilities", [], options),
       recognize: (source, options, callOptions) => audio("recognize", source, options, callOptions),
@@ -6409,6 +6498,9 @@ function createStorage(dispatch) {
       synthesize: (text, path, options, callOptions) => start("synthesize", [text, path, json(options)], callOptions),
       synthesizeAsync: (text, path, options, callOptions) => start("synthesizeAsync", [text, path, json(options)], callOptions),
       speak: (text, options, callOptions) => start("speak", [text, json(options)], callOptions),
+      prepare: (options, callOptions) => start("prepare", [json(options)], callOptions),
+      prepareAsync: (options, callOptions) => start("prepareAsync", [json(options)], callOptions),
+      release: (leaseId, callOptions) => start("release", [leaseId ?? null], callOptions),
       models: Object.freeze({
         list: (filter, callOptions) => start("models.list", [json(filter)], callOptions),
         install: (id, options, callOptions) => start("models.install", [id, json(options, true)], callOptions, options?.onProgress),
@@ -6422,8 +6514,10 @@ function createStorage(dispatch) {
       async close() {
         generation++;
         const old = opening; opening = null;
+        hits.length = 0; watching = null;
         for (const record of [...records.values()]) {
           if (record.kind === "operation") settle(record, SpeechError("Speech client closed", "SESSION_CLOSED"));
+          else if (record.kind === "resident") residentEnd(record, null);
           else deliverSession(record, {type: "end", value: {reason: "script-exit"}});
         }
         return old ? old.then(id => raw("close", [id]), () => false) : false;
