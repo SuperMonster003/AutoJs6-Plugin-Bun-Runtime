@@ -1,15 +1,13 @@
 "bun";
 
 // Continuous camera frames through the 3-Prism Camera plugin (1.0.0+, host 6.8.1+), then one picture.
-// Grant (AutoJs6 Plugin Center, Bun Runtime settings, official section): camera.control, which also recycles every frame
-// after its callback returns. The picture is recycled with host.images.recycle, which needs image.process or image.files;
-// without either, it is freed when the execution ends.
+// Grant (AutoJs6 Plugin Center, Bun Runtime settings, official section): camera.control alone. The client recycles every
+// frame after its callback returns, and the picture is recycled with host.camera.recycle; no image grant is needed.
 const sdk = process.env.AUTOJS6_HOST_CLIENT_MODULE;
 if (!sdk) throw new Error("Enable the Bun host capability bridge in AutoJs6 Plugin Center");
 const { createHostClient } = await import(sdk);
 const host = await createHostClient();
 const camera = host.camera;
-const images = host.images;
 
 const SECONDS = 10;
 const RESOLUTION = "640x480";
@@ -43,10 +41,10 @@ await session.stopAnalysis();
 const fps = frames > 1 ? Math.round((frames - 1) * 10000 / (last - first)) / 10 : 0;
 console.log("camera.frames=" + JSON.stringify({ resolution: RESOLUTION, seconds: SECONDS, frames, fps, dropped: session.dropped, size }));
 
-// A picture is the script's to recycle; without an image grant (NOT_GRANTED) it waits for the end of the execution.
+// A picture is the script's to recycle; host.camera.recycle needs only camera.control.
 const picture = await session.capture();
 console.log("camera.capture=" + (picture ? picture.width + "x" + picture.height : "null"));
-if (picture) await images.recycle(picture).catch(error => { if (error.code !== "NOT_GRANTED") throw error; });
+if (picture) console.log("camera.recycle=" + await camera.recycle(picture));
 await session.close();
 await closed;
 if (frames === 0 || !picture) throw new Error("No frame or no picture.");

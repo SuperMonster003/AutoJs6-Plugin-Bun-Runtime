@@ -243,7 +243,7 @@ default timeout: 60 seconds
 
 _2026/11/06_
 
-- `新增` host.camera 与 AutoJs6 脚本的 camera 模块一致 (需要 3-Prism Camera 1.0.0 或以上与 AutoJs6 6.8.1 或以上): 列出镜头, 拍照, 打开会话后逐帧分析画面并控制闪光灯, 变焦, 曝光与对焦, 结果以 Promise 返回; 每一帧在回调结束后自动回收, 处理不过来时新帧替换旧帧并计入丢帧数; 只需要新增的 camera.control 授权, 逐帧分析与回收不需要图像授权; samples/camera-frames.bun.js 演示逐帧分析与拍照
+- `新增` host.camera 与 AutoJs6 脚本的 camera 模块一致 (需要 3-Prism Camera 1.0.0 或以上与 AutoJs6 6.8.1 或以上): 列出镜头, 拍照, 打开会话后逐帧分析画面并控制闪光灯, 变焦, 曝光与对焦, 结果以 Promise 返回; 每一帧在回调结束后自动回收, 处理不过来时新帧替换旧帧并计入丢帧数; 只需要新增的 camera.control 授权, 逐帧分析与照片都不需要图像授权 (照片用 host.camera.recycle 回收); samples/camera-frames.bun.js 演示逐帧分析与拍照
 - `新增` 相机会话关闭时 close 事件给出原因 (script, host, pluginUi, cameraDisconnected, policy, error); 用户在 3-Prism Camera 的界面接管相机 (pluginUi) 时本次执行随之结束, 与 AutoJs6 脚本相同
 - `新增` host.video / host.audio 与 AutoJs6 脚本的 video / audio 模块一致 (需要 AutoJs6 6.8.1 或以上, 剪辑与转换等加工另需 3-Slate Studio): 录屏与录音, 媒体信息, 裁剪, 拼接, 变速, 转码, 抽帧, 转 GIF, 混音与字幕等方法及其 Async 形态均以 Promise 返回, 选项中的 onProgress 接收进度, onStop 在录制结束后执行; 需要新增的 mediastudio.control 授权, 录屏另需 screen.capture 与 screen.record 授权, 录制麦克风声音 (含 audio.record) 另需 screen.record.microphone 授权, 录制播放声音另需 screen.capture 与 screen.record.playback 授权
 - `优化` 相机分析的拉帧与逐帧回收不计入每次执行 1024 次宿主调用的上限, 长时间分析不会因此中断

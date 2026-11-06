@@ -119,7 +119,7 @@ README_LIST_KEYS = [
 README_FAQ_KEY = "faq"
 
 EXPECTED_SAMPLE_FILES = {
-    "camera-frames.bun.js": ("host.camera", "session.analyze", "session.capture", "images.recycle"),
+    "camera-frames.bun.js": ("host.camera", "session.analyze", "session.capture", "camera.recycle"),
     "fetch.bun.js": ("fetch(", "AbortController"),
     "file-io.bun.js": ("Bun.write", "Bun.file"),
     "hello.bun.js": ("Bun.version", "process.platform"),

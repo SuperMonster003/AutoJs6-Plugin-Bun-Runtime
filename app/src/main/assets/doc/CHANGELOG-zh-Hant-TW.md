@@ -8,7 +8,7 @@
 
 ###### 2026/11/06
 
-* `新增` host.camera 與 AutoJs6 指令碼的 camera 模組一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 開啟會話後逐影格分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每個影格在回呼結束後自動回收, 處理不及時以新影格取代舊影格並計入捨棄影格數; 只需要新增的 camera.control 授權, 逐影格分析與回收不需要影像授權; samples/camera-frames.bun.js 示範逐影格分析與拍照
+* `新增` host.camera 與 AutoJs6 指令碼的 camera 模組一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 開啟會話後逐影格分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每個影格在回呼結束後自動回收, 處理不及時以新影格取代舊影格並計入捨棄影格數; 只需要新增的 camera.control 授權, 逐影格分析與照片都不需要影像授權 (照片用 host.camera.recycle 回收); samples/camera-frames.bun.js 示範逐影格分析與拍照
 * `新增` 相機會話關閉時 close 事件提供原因 (script, host, pluginUi, cameraDisconnected, policy, error); 使用者在 3-Prism Camera 的介面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 指令碼相同
 * `新增` host.video / host.audio 與 AutoJs6 指令碼的 video / audio 模組一致 (需要 AutoJs6 6.8.1 或以上, 剪輯與轉換等處理另需 3-Slate Studio): 螢幕錄影與錄音, 媒體資訊, 裁剪, 串接, 變速, 轉碼, 擷取影格, 轉 GIF, 混音與字幕等方法及其 Async 形式均以 Promise 返回, 選項中的 onProgress 接收進度, onStop 在錄製結束後執行; 需要新增的 mediastudio.control 授權, 螢幕錄影另需 screen.capture 與 screen.record 授權, 錄製麥克風聲音 (含 audio.record) 另需 screen.record.microphone 授權, 錄製播放聲音另需 screen.capture 與 screen.record.playback 授權
 * `優化` 相機分析的擷取影格與逐影格回收不計入每次執行 1024 次宿主呼叫的上限, 長時間分析不會因此中斷

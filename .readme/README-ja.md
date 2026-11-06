@@ -243,7 +243,7 @@ Roadmap は 2 つの質問に答えます. いま何が使えるか, 次に何�
 
 _2026/11/06_
 
-- `機能` host.camera を AutoJs6 スクリプトの camera モジュールと統一 (3-Prism Camera 1.0.0 以降と AutoJs6 6.8.1 以降が必要): レンズの一覧, 撮影, セッションを開いてフレームを 1 枚ずつ解析し, フラッシュ, ズーム, 露出, フォーカスを制御して結果を Promise で返す; 各フレームはコールバックの終了後に自動で回収され, 処理が追いつかない場合は新しいフレームが古いフレームを置き換えて破棄数に数えられる; 必要なのは新しい camera.control の許可のみで, フレームの解析と回収に画像の許可は不要; samples/camera-frames.bun.js でフレームごとの解析と撮影を示す
+- `機能` host.camera を AutoJs6 スクリプトの camera モジュールと統一 (3-Prism Camera 1.0.0 以降と AutoJs6 6.8.1 以降が必要): レンズの一覧, 撮影, セッションを開いてフレームを 1 枚ずつ解析し, フラッシュ, ズーム, 露出, フォーカスを制御して結果を Promise で返す; 各フレームはコールバックの終了後に自動で回収され, 処理が追いつかない場合は新しいフレームが古いフレームを置き換えて破棄数に数えられる; 必要なのは新しい camera.control の許可のみで, フレームの解析と写真に画像の許可は不要 (写真は host.camera.recycle で回収); samples/camera-frames.bun.js でフレームごとの解析と撮影を示す
 - `機能` カメラセッションが閉じると close イベントで理由 (script, host, pluginUi, cameraDisconnected, policy, error) を通知; ユーザーが 3-Prism Camera の画面でカメラを引き継いだ (pluginUi) 場合は今回の実行も終了し, AutoJs6 スクリプトと同じ動作
 - `機能` host.video / host.audio を AutoJs6 スクリプトの video / audio モジュールと統一 (AutoJs6 6.8.1 以降が必要, トリミングや変換などの加工には 3-Slate Studio も必要): 画面録画と録音, メディア情報, トリミング, 結合, 速度変更, トランスコード, フレーム抽出, GIF 変換, ミックス, 字幕などのメソッドとその Async 形式はすべて Promise を返し, オプションの onProgress で進捗を受け取り, onStop は録画や録音の終了後に実行される; 新しい mediastudio.control の許可が必要で, 画面録画には screen.capture と screen.record の許可, マイク音声の録音 (audio.record を含む) には screen.record.microphone の許可, 再生音の録音には screen.capture と screen.record.playback の許可も必要
 - `改善` カメラ解析のフレーム取得とフレームごとの回収は, 1 回の実行あたり 1024 回のホスト呼び出し上限に数えられず, 長時間の解析がそのために中断されない

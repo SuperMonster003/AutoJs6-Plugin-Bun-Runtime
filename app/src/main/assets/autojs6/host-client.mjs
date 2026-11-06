@@ -20165,8 +20165,8 @@ function __autojs6_bun_host_info() {
   // host's `camera` bridge module: operations of an execution-owned client (open / start / poll / cancel / close) and
   // `frame(sessionId)`, the pull of the newest analysis frame. Codes, options and close reasons are Rhino's `camera`; a
   // frame handle is recycled when its callback returns (D11) and close("pluginUi") ends the script after the close
-  // listeners ran (Q7 (a)). hooks: `recycle(image)` releases a handle, `exit()` ends the script, `missing()` lists the
-  // grants the frame loop lacks (Bun, Q31).
+  // listeners ran (Q7 (a)). Frames and pictures are freed with the module's own `recycle(image)` (host 6641, Q31 (b) /
+  // Q33 (a)), so the camera grant alone is enough. hooks: `exit()` ends the script.
   function __autojs6_create_camera(call, hooks = {}) {
     let opening = null, generation = 0, pumping = false, wake = null;
     const records = new Map();
@@ -20206,8 +20206,11 @@ function __autojs6_bun_host_info() {
       if (!keepAlive) timer?.unref?.();
       wake = () => { clearTimeout(timer); resolve(); };
     });
-    const release = image => Promise.resolve().then(() => hooks.recycle ? hooks.recycle(image) :
-      call("images", "recycle", [image], {timeoutMs: 5000, permissions: ["image"]})).catch(() => {});
+    const recycle = image => Promise.resolve().then(() => {
+      if (!image || typeof image !== "object") throw invalid("recycle: an image handle is required");
+      return call("camera", "recycle", [image], {timeoutMs: 5000, permissions: ["camera"]});
+    }).catch(error => { throw failure(error); });
+    const release = image => recycle(image).catch(() => {});
     const handle = image => image && typeof image === "object" ? Object.freeze(image) : null;
     async function client() {
       if (!opening) {
@@ -20389,12 +20392,6 @@ function __autojs6_bun_host_info() {
           const first = args[0], callback = typeof first === "function" ? first : null;
           if (!callback && args.length === 2 && first !== undefined && first !== null)
             return Promise.reject(invalid("analyze: callback must be a function, got " + typeof first));
-          const missing = hooks.missing?.() || [];
-          if (missing.length) {
-            const error = new CameraError("analyze recycles every frame and needs the " + missing.join(" or ") + " grant", "NOT_GRANTED", {reason: "grant"});
-            error.missingCapabilities = [...missing];
-            return Promise.reject(error);
-          }
           let parsed;
           try { parsed = options(callback || args.length === 2 ? args[1] : first, "analyze"); } catch (error) { return Promise.reject(error); }
           return enqueue(async () => {
@@ -20457,7 +20454,9 @@ function __autojs6_bun_host_info() {
       requestPermission: callOptions => start("requestPermission", [], callOptions),
       capture: (captureOptions, callOptions) => Promise.resolve().then(() => start("capture", [options(captureOptions, "capture")], callOptions)).then(handle),
       captureAsync: (captureOptions, callOptions) => api.capture(captureOptions, callOptions),
-      open: (openOptions, callOptions) => Promise.resolve().then(() => start("openSession", [options(openOptions, "open")], callOptions, "open"))
+      open: (openOptions, callOptions) => Promise.resolve().then(() => start("openSession", [options(openOptions, "open")], callOptions, "open")),
+      // A picture of capture is the script's to free; idempotent, true once the handle is gone.
+      recycle
     };
     return Object.freeze(api);
   }
@@ -21131,10 +21130,10 @@ export async function createHostClient(options = {}) {
     ai: __autojs6_create_ai(automationCall),
     epub: __autojs6_create_epub(automationCall),
     gallery: pluginFamily.gallery,
-    // Rhino's camera through 3-Prism Camera (camera.control, P1.5): the frame loop recycles each frame with the host's
-    // camera.recycle, so camera.control alone is enough (Q31 (b)); close("pluginUi") ends the script (Q7 (a)).
-    camera: __autojs6_create_camera(automationCall, {exit: () => systemFamily.system.exit(),
-      recycle: image => automationCall("camera", "recycle", [image], {timeoutMs: 5000, permissions: ["camera"]})}),
+    // Rhino's camera through 3-Prism Camera (camera.control, P1.5): frames and pictures are recycled with the host's
+    // camera.recycle (host.camera.recycle), so camera.control alone is enough (Q31 (b) / Q33 (a)); close("pluginUi") ends
+    // the script (Q7 (a)).
+    camera: __autojs6_create_camera(automationCall, {exit: () => systemFamily.system.exit()}),
     // Rhino's video / audio (mediastudio.control, 3-Slate Studio P1.6): recording by AutoJs6, processing by 3-Slate Studio;
     // the host checks the screen.capture / screen.record grants of a recording (Q32 (a)).
     ...__autojs6_create_media_studio(automationCall),
