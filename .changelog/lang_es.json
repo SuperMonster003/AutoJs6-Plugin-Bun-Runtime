@@ -15,7 +15,8 @@
       ],
       "improvement": [
         "La obtención y el reciclaje de fotogramas del análisis de cámara no cuentan para el límite de 1024 llamadas al anfitrión por ejecución, por lo que los análisis largos no se interrumpen por ello",
-        "Las llamadas que consultan el progreso y los resultados durante una grabación o un procesamiento no cuentan para el límite de 1024 llamadas al anfitrión por ejecución, por lo que las grabaciones o procesamientos largos no se interrumpen por ello"
+        "Las llamadas que consultan el progreso y los resultados durante una grabación o un procesamiento no cuentan para el límite de 1024 llamadas al anfitrión por ejecución, por lo que las grabaciones o procesamientos largos no se interrumpen por ello",
+        "Las declaraciones TypeScript de host.video / host.audio (generadas a partir de las del plugin Node.js) siguen las opciones de 3-Slate Studio punto por punto: las opciones y resultados de cada método y los campos de una línea de tiempo de compose tienen tipos exactos, que el editor puede sugerir y comprobar; las formas que el plugin no acepta (el formato webp de frames, height en frame / thumbnail, una cadena dither en toGif) desaparecen de las declaraciones, y flip acepta both; sin tamaño, host.video.record toma un tamaño predeterminado adecuado a los codificadores H.264 del dispositivo"
       ]
     },
     "v0.22.0": {

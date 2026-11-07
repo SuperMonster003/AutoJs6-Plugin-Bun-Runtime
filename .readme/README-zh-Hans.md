@@ -249,6 +249,7 @@ _2026/11/06_
 - `新增` host.speech.prepare / prepareAsync / release 与 host.speech.resident 与 AutoJs6 脚本的 speech 模块一致 (需要 AutoJs6 6.8.1 或以上, 以及支持提前加载与常驻唤醒的 3-Macaw Speech): prepare 提前加载语音引擎, 加 keepLoaded 时脚本结束后仍保持加载, release 归还保持加载的引擎; host.speech.resident 读写常驻唤醒词及其动作, 开关常驻唤醒, on('hit') 接收命中; 沿用已有的 speech.control 授权, 结果均以 Promise 返回, 插件或 AutoJs6 不支持时以 FEATURE_UNAVAILABLE 拒绝, host.speech.resident.enabled 此时为 false
 - `优化` 相机分析的拉帧与逐帧回收不计入每次执行 1024 次宿主调用的上限, 长时间分析不会因此中断
 - `优化` 录制与加工期间查询进度与结果的调用不计入每次执行 1024 次宿主调用的上限, 长时间录制或加工不会因此中断
+- `优化` host.video / host.audio 的 TypeScript 声明 (由 Node.js 插件的声明生成) 逐项对照 3-Slate Studio 的选项: 每个方法的选项, 返回值与时间线 (compose) 的字段都有确切类型, 编辑器能提示并检查; 插件不支持的写法 (frames 的 webp 格式, frame / thumbnail 的 height, toGif 的 dither 字符串) 不再出现在声明中, flip 可取 both; host.video.record 不指定尺寸时按设备的 H.264 编码器能力取默认尺寸
 
 #### v0.22.0
 

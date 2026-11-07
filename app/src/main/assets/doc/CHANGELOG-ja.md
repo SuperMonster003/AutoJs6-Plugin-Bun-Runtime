@@ -14,6 +14,7 @@
 * `機能` host.speech.prepare / prepareAsync / release と host.speech.resident を AutoJs6 スクリプトの speech モジュールと統一 (AutoJs6 6.8.1 以降と, 事前読み込みと常時ウェイクワードに対応した 3-Macaw Speech が必要): prepare は音声エンジンを事前に読み込み, keepLoaded を付けるとスクリプト終了後も読み込んだまま保ち, release は保持したエンジンを返す; host.speech.resident は常時ウェイクワードとその動作を読み書きし, 常時ウェイクのオンとオフを切り替え, on('hit') で検出を受け取る; 既存の speech.control 許可で使え, 結果はすべて Promise で返り, プラグインまたは AutoJs6 が対応していない場合は FEATURE_UNAVAILABLE で拒否され, host.speech.resident.enabled は false になる
 * `改善` カメラ解析のフレーム取得とフレームごとの回収は, 1 回の実行あたり 1024 回のホスト呼び出し上限に数えられず, 長時間の解析がそのために中断されない
 * `改善` 録画や加工の間に進捗と結果を確認する呼び出しは, 1 回の実行あたり 1024 回のホスト呼び出し上限に数えられず, 長時間の録画や加工がそのために中断されない
+* `改善` host.video / host.audio の TypeScript 宣言 (Node.js プラグインの宣言から生成) を 3-Slate Studio のオプションと項目ごとに照合: 各メソッドのオプション, 戻り値, タイムライン (compose) のフィールドに正確な型が付き, エディターで補完とチェックができる; プラグインが受け付けない書き方 (frames の webp 形式, frame / thumbnail の height, toGif の dither 文字列) は宣言から削除し, flip に both を追加; host.video.record はサイズを指定しないとき端末の H.264 エンコーダーの能力に合わせた既定サイズを使う
 
 # v0.22.0
 

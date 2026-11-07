@@ -249,6 +249,7 @@ _2026/11/06_
 - `기능` host.speech.prepare / prepareAsync / release와 host.speech.resident가 AutoJs6 스크립트의 speech 모듈과 일치 (AutoJs6 6.8.1 이상과, 미리 불러오기와 상시 호출어를 지원하는 3-Macaw Speech 필요): prepare는 음성 엔진을 미리 불러오고, keepLoaded를 지정하면 스크립트가 끝난 뒤에도 불러온 상태를 유지하며, release는 유지 중인 엔진을 반납함; host.speech.resident는 상시 호출어와 그 동작을 읽고 쓰며, 상시 호출을 켜고 끄고, on('hit')으로 감지를 받음; 기존 speech.control 권한으로 사용할 수 있으며, 결과는 모두 Promise로 반환하고, 플러그인이나 AutoJs6가 지원하지 않으면 FEATURE_UNAVAILABLE로 거부하며 host.speech.resident.enabled는 false가 됨
 - `개선` 카메라 분석의 프레임 가져오기와 프레임별 회수는 실행당 1024회 호스트 호출 상한에 포함되지 않아 장시간 분석이 이 때문에 중단되지 않음
 - `개선` 녹화와 가공 중 진행 상황과 결과를 확인하는 호출은 실행당 1024회 호스트 호출 상한에 포함되지 않아 장시간 녹화나 가공이 이 때문에 중단되지 않음
+- `개선` host.video / host.audio의 TypeScript 선언 (Node.js 플러그인의 선언에서 생성)을 3-Slate Studio 옵션과 항목별로 대조: 각 메서드의 옵션, 반환값, 타임라인 (compose) 필드에 정확한 타입이 지정되어 편집기에서 자동 완성과 검사가 가능; 플러그인이 받지 않는 형식 (frames의 webp 형식, frame / thumbnail의 height, toGif의 dither 문자열)은 선언에서 제거하고 flip에 both 추가; host.video.record는 크기를 지정하지 않으면 기기의 H.264 인코더 성능에 맞춘 기본 크기를 사용
 
 #### v0.22.0
 
