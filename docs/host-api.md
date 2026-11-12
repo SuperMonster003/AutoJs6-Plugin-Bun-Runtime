@@ -1444,6 +1444,18 @@ See Documentation `api/runtimeApis.md` for signatures. `node tools/host-client/s
 
 `node tools/host-client/sync-media-studio.mjs --check` verifies that the facade and declarations equal Node's; `node --test tools/host-client/media-studio.test.mjs` runs the client regressions.
 
+## PDF (2026-11-12, 3-Paper PDF P1.5)
+
+`host.pdf` is Node's `pdf` module (`require("pdf")` / `autojs6:pdf`) under the independent, default-off `pdf.control` grant, one of the plugin-family grants of the host's settings. It needs 3-Paper PDF 1.0.0 or later and host 6.8.1; without the plugin, calls reject with the `PLUGIN_UNAVAILABLE` PdfError. Members, arguments, options, results and error codes are Rhino's `pdf` (the 22 methods `isAvailable`, `info`, `text`, `outline`, `search`, `render`, `renderToFile`, `images`, `extractImages`, `merge`, `split`, `extract`, `delete`, `reorder`, `rotate`, `fromImages`, `fromText`, `fromHtml`, `encrypt`, `decrypt`, `open` and `view`, each with its Async form, and `PdfError`), and every member returns a Promise with a non-enumerable `cancel()` that cancels the operation on the host. `options.onProgress` receives the progress of the plugin, and failures reject with `PdfError` (`code`; request failures such as `NOT_GRANTED` also carry `capability`).
+
+- Results: `text` resolves `{texts, pages, sources}`; `render` writes a PNG file under `<cwd>/.pdf-render/` by default and resolves `{path, width, height, format, sizeBytes}`, or `{base64, width, height, format, sizeBytes}` with `encoding: 'base64'` (up to 16 MiB, else `LIMIT_EXCEEDED`).
+- Grants: `pdf.control` answers every operation, writing files included. Recognizing pages with OCR (`ocr: true` or `'always'` of `text` and `PdfDocument.text`) also needs `ocr.control`, checked by the host when the operation starts; a missing grant rejects with the `NOT_GRANTED` PdfError of `pdf.control`, as `epub.control` does.
+- `open` resolves a frozen `PdfDocument` (`path`, `pageCount`, `isClosed`, the document methods with their Async forms, `close`); `close` is idempotent, later calls reject with `SESSION_CLOSED`, and a document left open is closed when the execution ends.
+- `view` resolves a `PdfViewSession` (`path`, `page`, `pageCount`, `isClosed`, `reason`) with the `page` / `close` events, `goTo`, `state` and `close`; events that come before a listener wait for it (up to 32 of each name). A viewer whose events are not drained closes with reason `overflow` (1024 queued events), and an open viewer keeps the execution alive until its `close` event.
+- `pdf.control` calls are not charged to the ordinary 1024-call execution quota, since the client polls while an operation runs or a viewer is open; grant, size, concurrency and per-RPC deadline checks remain.
+
+`node tools/host-client/sync-pdf.mjs --check` verifies that the facade and declarations equal Node's; `node --test tools/host-client/pdf.test.mjs` runs the client regressions.
+
 ## Mail accounts, messages and watches (2026-10-21)
 
 Node 1.27.0 exposes `mail` / `autojs6:mail` and explicit `$autojs.mail` in the main thread, with the same facade in CommonJS, ESM and nested Workers. Bun 0.16.0 exposes `host.mail` under the independent, default-off `mail.control` grant. The 57 registered root names cover default-account forwarding, provider presets and saved-account queries. Network operations return Promises; Async names are aliases and `folder()` is a local helper. Clients also support folder/message/attachment helpers and observable watches.

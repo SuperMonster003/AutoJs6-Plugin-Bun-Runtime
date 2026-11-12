@@ -44,6 +44,7 @@ export const HOST_API_METHODS = Object.freeze({
   "gallery.control": Object.freeze(["open","start","poll","cancel","close"]),
   "camera.control": Object.freeze(["open","start","poll","cancel","close","frame","recycle"]),
   "mediastudio.control": Object.freeze(["open","start","poll","cancel","close"]),
+  "pdf.control": Object.freeze(["open","start","poll","cancel","close"]),
   "batchrename.control": Object.freeze(["open","start","poll","cancel","close"]),
   "speech.control": Object.freeze(["open","start","poll","cancel","uploadBegin","uploadChunk","uploadDiscard","close"]),
   "tts.control": Object.freeze(["open","invoke","drain","stopTask","close"]),
@@ -20730,6 +20731,295 @@ function __autojs6_bun_host_info() {
   // End shared media studio facade.
 // END GENERATED MEDIA STUDIO FACADE
 
+// BEGIN GENERATED PDF FACADE
+  // Shared PDF facade (3-Paper PDF P1.5, board Q28 (A)). Node main threads, Workers and Bun share it over the host's `pdf`
+  // bridge module: operations of an execution-owned client (open / start / poll / cancel / close) named after Rhino's
+  // methods (`text`, `document.save`, `view.goTo`, ...). Arguments, codes and the capabilities a call declares are those of
+  // Rhino's `pdf` (host PdfScriptCapabilities); every member answers a Promise with a non-enumerable `cancel()`, true while
+  // the call runs. `text` answers `{ texts, pages, sources }` (Q22); `render` writes a PNG and answers `{ path, width,
+  // height, format, sizeBytes }`, or `{ base64, width, height, format, sizeBytes }` with `encoding: 'base64'` (Q27).
+  // `open` answers a PdfDocument the execution closes; `view` a PdfViewSession whose `page` / `close` events keep the
+  // script alive while it is open (a backlog the script does not drain ends it with `reason` `overflow`). A function stays
+  // here: `options.onProgress` receives the `progress` events, and a throw cancels the call, which rejects with it.
+  function __autojs6_create_pdf(call) {
+    let opening = null, generation = 0, pumping = false, wake = null;
+    const records = new Map();
+    function PdfError(message, code, cause) {
+      if (!(this instanceof PdfError)) return new PdfError(message, code, cause);
+      const text = message === undefined || message === null ? "" : String(message);
+      Object.defineProperty(this, "message", {value: text, writable: true, configurable: true, enumerable: false});
+      this.code = code === undefined || code === null ? "INTERNAL" : String(code);
+      if (cause !== undefined) Object.defineProperty(this, "cause", {value: cause, writable: true, configurable: true, enumerable: false});
+      const stack = new Error(text).stack;
+      if (typeof stack === "string") Object.defineProperty(this, "stack", {value: stack, writable: true, configurable: true, enumerable: false});
+    }
+    PdfError.prototype = Object.create(Error.prototype, {
+      constructor: {value: PdfError, writable: true, configurable: true},
+      name: {value: "PdfError", writable: true, configurable: true},
+      toString: {value() { return this.name + " [" + this.code + "]: " + this.message; }, writable: true, configurable: true}
+    });
+    function failure(value) {
+      if (value instanceof PdfError) return value;
+      const message = value && value.message !== undefined ? String(value.message) : String(value);
+      const error = new PdfError(message, String(value?.code || "INTERNAL").replace(/^ERR_AUTOJS6_PDF_/, ""));
+      for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
+      return error;
+    }
+    const invalid = message => new PdfError(message, "INVALID_ARGUMENT");
+    const brief = value => String(value) + " (" + (value === null ? "null" : typeof value) + ")";
+    const raw = (method, args, permissions = []) => Promise.resolve().then(() =>
+      call("pdf", method, args, {timeoutMs: 10000, permissions})).catch(error => { throw failure(error); });
+    const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
+    // Rhino's capabilities of a call (host PdfScriptCapabilities.requiredFor and RuntimePdfBridge.capabilities): files for
+    // all, files.write for the writing methods and a `render` without `encoding: 'base64'`, ui for the viewer, ocr for a
+    // `text` whose `ocr` is true or 'always'.
+    const WRITES = new Set(["renderToFile", "extractImages", "merge", "split", "extract", "delete", "reorder", "rotate",
+      "fromImages", "fromText", "fromHtml", "encrypt", "decrypt", "save"]);
+    function permissions(operation, payload) {
+      if (operation === "view" || operation.startsWith("view.")) return ["files", "ui"];
+      const name = operation.slice(operation.indexOf(".") + 1);
+      const options = name === "text" ? payload[1] : name === "render" ? payload[2] : undefined;
+      const result = ["files"];
+      if (WRITES.has(name) || name === "render" && !(plain(options) && options.encoding === "base64")) result.push("files.write");
+      if (name === "text" && plain(options) && (options.ocr === true || options.ocr === "always")) result.push("ocr");
+      return result;
+    }
+    // Rhino's PdfCalls.onProgress: the last options object with an `onProgress` that is not null or undefined.
+    function onProgressOf(args) {
+      let callback = null;
+      for (const value of args) {
+        if (!plain(value) || value.onProgress === undefined || value.onProgress === null) continue;
+        if (typeof value.onProgress !== "function") throw invalid("'options.onProgress' must be a function, got " + brief(value.onProgress));
+        callback = value.onProgress;
+      }
+      return callback;
+    }
+    // Rhino's PdfCalls.json for each argument; functions inside options (onProgress) stay here.
+    function payloadOf(args) {
+      const list = [...args];
+      while (list.length && list[list.length - 1] === undefined) list.pop();
+      return list.map(value => {
+        if (value === undefined || value === null) return null;
+        let text;
+        try { text = JSON.stringify(value); } catch (error) { throw invalid("argument must be JSON-compatible: " + (error?.message ?? error)); }
+        if (text === undefined) throw invalid("argument must be JSON-compatible, got " + brief(value));
+        return JSON.parse(text);
+      });
+    }
+    const sleep = ms => new Promise(resolve => {
+      const timer = setTimeout(resolve, ms);
+      wake = () => { clearTimeout(timer); resolve(); };
+    });
+    async function client() {
+      if (!opening) {
+        const epoch = generation;
+        const pending = raw("open", []).then(async value => {
+          if (epoch !== generation) { await raw("close", [value.id]).catch(() => {}); throw new PdfError("PDF client closed", "INTERNAL"); }
+          return value.id;
+        });
+        opening = pending;
+        pending.catch(() => { if (opening === pending) opening = null; });
+      }
+      return opening;
+    }
+    function forget(record) { if (records.get(record.key) === record) records.delete(record.key); record.fragments = []; }
+    function settle(record, error, value) { forget(record); record.settled = true; error ? record.reject(error) : record.resolve(value); }
+    const abandon = record => { if (record.key !== null) raw("cancel", [record.client, record.key]).catch(() => {}); };
+    function progress(record, value) {
+      if (record.settled || !record.callback) return;
+      // Rhino cancels the job when onProgress throws, and the call ends with the thrown value.
+      const fail = error => { if (record.settled) throw error; settle(record, error); abandon(record); };
+      try {
+        const result = record.callback(value);
+        if (result && typeof result.then === "function") result.then(null, fail);
+      } catch (error) { fail(error); }
+    }
+    function viewerEvent(record, value) {
+      const state = record.view;
+      if (state.closed || !plain(value)) return;
+      if (value.type === "page") {
+        state.page = value.page; state.pageCount = value.pageCount;
+        return state.emit("page", {page: value.page, pageCount: value.pageCount});
+      }
+      if (value.type !== "close") return;
+      state.closed = true; state.reason = typeof value.reason === "string" ? value.reason : "host";
+      forget(record);
+      state.emit("close", {reason: state.reason});
+    }
+    function route(record, event) {
+      if (event.type === "progress") return progress(record, event.value);
+      if (event.type === "event") return record.view ? viewerEvent(record, event.value) : void (record.early ||= []).push(event.value);
+      if (record.view) return event.type === "reject" ? viewerEvent(record, {type: "close", reason: "error"}) : undefined;
+      if (event.type === "reject") return settle(record, failure(event.value));
+      if (event.type !== "resolve") return;
+      if (record.operation === "open") return settle(record, null, pdfDocument(event.value || {}, record.epoch));
+      if (record.operation !== "view") return settle(record, null, event.value);
+      // The view operation stays polled for the viewer's events; those that came before its answer are replayed.
+      const session = viewSession(record, event.value || {});
+      record.settled = true; record.resolve(session);
+      const early = record.early || []; record.early = null;
+      for (const value of early) viewerEvent(record, value);
+    }
+    async function pump() {
+      if (pumping || !records.size) return;
+      pumping = true; const epoch = generation;
+      try {
+        const id = await client();
+        for (let idle = 0; epoch === generation && records.size;) {
+          const batch = await raw("poll", [id, [...records.keys()]]);
+          if (epoch !== generation) break;
+          for (const part of batch) {
+            const record = records.get(part.id); if (!record) continue;
+            record.fragments.push(Buffer.from(part.data, "base64"));
+            if (part.last) {
+              const event = JSON.parse(Buffer.concat(record.fragments).toString("utf8")); record.fragments = [];
+              route(record, event);
+            }
+          }
+          if (batch.length) { idle = 0; continue; }
+          await sleep(Math.min(200, 25 * 2 ** Math.min(3, idle++)));
+        }
+      } catch (error) {
+        if (epoch === generation) {
+          const reason = failure(error);
+          for (const record of [...records.values()]) record.view ? viewerEvent(record, {type: "close", reason: "error"}) : settle(record, reason);
+          const old = opening; opening = null; generation++;
+          old?.then(id => raw("close", [id])).catch(() => {});
+        }
+      } finally { pumping = false; if (records.size && epoch === generation) setTimeout(pump, 0); }
+    }
+    async function begin(record, label, min, max, args, prefix, guard) {
+      if (args.length < min || args.length > max) {
+        throw invalid(label + " only accepts a number of arguments in the range [" + min + ".." + max + "], got " + args.length);
+      }
+      guard?.();
+      record.callback = onProgressOf(args);
+      const payload = prefix.concat(payloadOf(args));
+      const epoch = record.epoch = generation;
+      record.client = await client();
+      if (record.settled) return;
+      if (epoch !== generation) throw new PdfError("PDF client closed", "INTERNAL");
+      const descriptor = await raw("start", [record.client, record.operation, payload], permissions(record.operation, payload));
+      record.key = descriptor.id;
+      if (record.settled) return abandon(record);
+      if (epoch !== generation) throw new PdfError("PDF client closed", "INTERNAL");
+      records.set(record.key, record);
+      if (pumping) wake?.(); else setTimeout(pump, 0);
+    }
+    function invoke(operation, label, min, max, args, prefix = [], guard = null) {
+      const record = {operation, key: null, client: null, epoch: generation, fragments: [], settled: false, callback: null, view: null, early: null};
+      const promise = new Promise((resolve, reject) => { record.resolve = resolve; record.reject = reject; });
+      Object.defineProperty(promise, "cancel", {value: function cancel() {
+        if (record.settled) return false;
+        settle(record, new PdfError("PDF operation cancelled", "CANCELLED"));
+        abandon(record);
+        return true;
+      }});
+      begin(record, label, min, max, args, prefix, guard).catch(error => { if (!record.settled) settle(record, failure(error)); });
+      return promise;
+    }
+    const named = (name, fn) => Object.defineProperty(fn, "name", {value: name, configurable: true});
+    // PdfDocument: Rhino's methods over `document.<name>` operations of the id `open` answered; `pageCount` is read once.
+    const DOCUMENT = [["info", 0, 0], ["pageSize", 1, 1], ["text", 0, 1], ["outline", 0, 0], ["search", 1, 2], ["render", 1, 2],
+      ["renderToFile", 1, 3], ["images", 0, 1], ["extractImages", 0, 2], ["save", 0, 2]];
+    function pdfDocument(descriptor, epoch) {
+      const id = descriptor.id, path = descriptor.path;
+      let closed = false, closing = null;
+      const isClosed = () => closed || epoch !== generation;
+      const guard = () => { if (isClosed()) throw new PdfError("the document is closed", "SESSION_CLOSED"); };
+      const result = {};
+      Object.defineProperties(result, {
+        path: {value: path, enumerable: true},
+        pageCount: {value: descriptor.pageCount, enumerable: true},
+        isClosed: {get: isClosed, enumerable: true}
+      });
+      for (const [name, min, max] of DOCUMENT) {
+        result[name] = named(name, (...args) => invoke("document." + name, "PdfDocument." + name, min, max, args, [id], guard));
+        result[name + "Async"] = named(name + "Async", (...args) => invoke("document." + name, "PdfDocument." + name + "Async", min, max, args, [id], guard));
+      }
+      // Idempotent; the execution's end closes a document the script left open.
+      result.close = named("close", () => closing ||= (closed = true, epoch !== generation ? Promise.resolve()
+        : invoke("document.close", "PdfDocument.close", 0, 0, [], [id]).then(() => undefined, () => undefined)));
+      result.toString = named("toString", () => "PdfDocument { path: " + path + (isClosed() ? ", closed" : "") + " }");
+      return Object.freeze(result);
+    }
+    // PdfViewSession: `page` / `close` events from the view operation's stream; up to 32 of each name wait for a listener.
+    function viewSession(record, descriptor) {
+      const id = descriptor.id, path = descriptor.path, listeners = new Map(), buffered = new Map();
+      const state = record.view = {page: 0, pageCount: 0, closed: false, reason: null, emit};
+      const session = {};
+      function emit(name, value) {
+        const list = listeners.get(name);
+        if (!list || !list.length) {
+          const queue = buffered.get(name) || [];
+          queue.push(value); if (queue.length > 32) queue.shift();
+          buffered.set(name, queue);
+          return;
+        }
+        for (const entry of [...list]) {
+          if (entry.once) drop(name, entry);
+          // Off the poll: a throw of a listener is the script's uncaught error.
+          try { entry.listener.call(session, value); } catch (error) { setTimeout(() => { throw error; }, 0); }
+        }
+      }
+      function drop(name, entry) {
+        const list = listeners.get(name); if (!list) return;
+        const index = list.indexOf(entry); if (index >= 0) list.splice(index, 1);
+        if (!list.length) listeners.delete(name);
+      }
+      function add(name, listener, once) {
+        if (typeof listener !== "function") throw new TypeError("PdfViewSession listener must be a function, got " + brief(listener));
+        const key = String(name), list = listeners.get(key) || [];
+        list.push({listener, once}); listeners.set(key, list);
+        const queued = buffered.get(key);
+        if (queued?.length) { buffered.delete(key); queueMicrotask(() => { for (const value of queued) emit(key, value); }); }
+        return session;
+      }
+      function remove(name, listener) {
+        const key = String(name), entry = listeners.get(key)?.find(item => item.listener === listener);
+        if (entry) drop(key, entry);
+        return session;
+      }
+      const guard = () => { if (state.closed) throw new PdfError("the viewer session is closed", "SESSION_CLOSED"); };
+      Object.defineProperties(session, {
+        path: {value: path, enumerable: true},
+        page: {get: () => state.page, enumerable: true},
+        pageCount: {get: () => state.pageCount, enumerable: true},
+        isClosed: {get: () => state.closed, enumerable: true},
+        reason: {get: () => state.reason, enumerable: true}
+      });
+      session.on = session.addListener = named("on", (name, listener) => add(name, listener, false));
+      session.once = named("once", (name, listener) => add(name, listener, true));
+      session.off = session.removeListener = named("off", (name, listener) => remove(name, listener));
+      session.removeAllListeners = named("removeAllListeners", name => {
+        if (name === undefined) listeners.clear(); else listeners.delete(String(name));
+        return session;
+      });
+      session.listenerCount = named("listenerCount", name => listeners.get(String(name))?.length || 0);
+      session.goTo = named("goTo", (...args) => invoke("view.goTo", "PdfViewSession.goTo", 1, 1, args, [id], guard).then(() => session));
+      session.state = named("state", (...args) => invoke("view.state", "PdfViewSession.state", 0, 0, args, [id], guard));
+      // `close()` leaves the viewer to the user, `close({ finish: true })` finishes it; the `close` event follows.
+      session.close = named("close", (...args) => state.closed ? Promise.resolve(session)
+        : invoke("view.close", "PdfViewSession.close", 0, 1, args, [id]).then(() => session));
+      session.toString = named("toString", () => "PdfViewSession { path: " + path + ", page: " + state.page + ", pageCount: " + state.pageCount
+        + (state.reason === null ? "" : ", reason: " + state.reason) + " }");
+      return Object.freeze(session);
+    }
+    // The module table of Rhino's `pdf` (appendix B.1) with its argument counts; each name has an `xxxAsync` twin.
+    const MODULE = [["isAvailable", 0, 0], ["info", 1, 2], ["text", 1, 2], ["outline", 1, 2], ["search", 2, 3], ["render", 2, 3],
+      ["renderToFile", 2, 4], ["images", 1, 2], ["extractImages", 1, 3], ["merge", 1, 3], ["split", 2, 3], ["extract", 2, 4],
+      ["delete", 2, 4], ["reorder", 2, 4], ["rotate", 2, 4], ["fromImages", 1, 3], ["fromText", 1, 3], ["fromHtml", 1, 3],
+      ["encrypt", 2, 3], ["decrypt", 1, 3], ["open", 1, 2], ["view", 1, 2]];
+    const api = {PdfError};
+    for (const [name, min, max] of MODULE) {
+      api[name] = named(name, (...args) => invoke(name, "pdf." + name, min, max, args));
+      api[name + "Async"] = named(name + "Async", (...args) => invoke(name, "pdf." + name + "Async", min, max, args));
+    }
+    return Object.freeze(api);
+  }
+  // End shared PDF facade.
+// END GENERATED PDF FACADE
+
 export async function createHostClient(options = {}) {
   const socket = options.socket ?? globalThis.process?.env?.AUTOJS6_HOST_BRIDGE_SOCKET;
   const fetcher = options.fetch ?? globalThis.fetch;
@@ -21231,6 +21521,9 @@ export async function createHostClient(options = {}) {
     // Rhino's video / audio (mediastudio.control, 3-Slate Studio P1.6): recording by AutoJs6, processing by 3-Slate Studio;
     // the host checks the screen.capture / screen.record grants of a recording (Q32 (a)).
     ...__autojs6_create_media_studio(automationCall),
+    // Rhino's pdf through 3-Paper PDF (pdf.control, P1.5, board Q26 / Q28 (A)): one grant for every operation; the host also
+    // checks ocr.control for a text with ocr true or 'always'. A missing grant rejects with PdfError NOT_GRANTED.
+    pdf: __autojs6_create_pdf(automationCall),
     speech: __autojs6_create_speech(automationCall),
     tts: __autojs6_create_tts(automationCall),
     java,

@@ -1,5 +1,5 @@
 import { createHostClient, type HostClient, type ScreenInfo, type RuntimeAxios, type RuntimeShell, type RuntimeUi, type RuntimeFloaty, type RuntimeWeb,
-  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose, type RuntimeVideo, type RuntimeAudio } from "../../app/src/main/assets/autojs6/host-client.mjs";
+  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose, type RuntimeVideo, type RuntimeAudio, type RuntimePdf } from "../../app/src/main/assets/autojs6/host-client.mjs";
 
 const host: HostClient = await createHostClient();
 const traditional: string = await host.opencc("汉语", "s2t");
@@ -192,3 +192,14 @@ const voice: RuntimeVideo.Recording = await host.audio.record({ format: "m4a" })
 const probed: RuntimeAudio.API["probe"] = host.audio.probe;
 // @ts-expect-error trim takes options
 host.video.trim("/sdcard/a.mp4");
+const pdfText: RuntimePdf.TextResult = await host.pdf.text("/sdcard/a.pdf", { pages: "1-2", onProgress: p => p.percent });
+const pdfShot: RuntimePdf.RenderedBase64 = await host.pdf.render("/sdcard/a.pdf", 1, { encoding: "base64" });
+const pdfFile: RuntimePdf.RenderedFile = await host.pdf.renderAsync("/sdcard/a.pdf", 1);
+const pdfJob: RuntimePdf.PdfPromise<RuntimePdf.PdfResult> = host.pdf.merge(["/sdcard/a.pdf", "/sdcard/b.pdf"], "merged.pdf");
+const pdfCancelled: boolean = pdfJob.cancel();
+const pdfDocument: RuntimePdf.PdfDocument = await host.pdf.open("/sdcard/a.pdf");
+const pdfSession: RuntimePdf.PdfViewSession = (await host.pdf.view("/sdcard/a.pdf")).on("close", event => event.reason);
+const pdfError: RuntimePdf.PdfError = new host.pdf.PdfError("bad", "INVALID_ARGUMENT");
+void [pdfText.sources, pdfShot.base64, pdfFile.path, pdfCancelled, pdfDocument.pageCount, pdfSession.page, pdfError.code];
+// @ts-expect-error render takes a page
+host.pdf.render("/sdcard/a.pdf");
