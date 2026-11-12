@@ -15,6 +15,7 @@
 * `優化` 相機分析的拉幀與逐幀回收不計入每次執行 1024 次宿主調用的上限, 長時間分析不會因此中斷
 * `優化` 錄製與加工期間查詢進度與結果的調用不計入每次執行 1024 次宿主調用的上限, 長時間錄製或加工不會因此中斷
 * `優化` host.video / host.audio 的 TypeScript 聲明 (由 Node.js 插件的聲明生成) 逐項對照 3-Slate Studio 的選項: 每個方法的選項, 返回值與時間線 (compose) 的欄位都有確切類型, 編輯器能提示並檢查; 插件不支援的寫法 (frames 的 webp 格式, frame / thumbnail 的 height, toGif 的 dither 字串) 不再出現在聲明中, flip 可取 both; host.video.record 不指定尺寸時按裝置的 H.264 編碼器能力取預設尺寸
+* `優化` host.images.getScreenCaptureOptions 的 TypeScript 聲明增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他腳本, 執行或網頁共用屏幕捕獲會話, 以及會話當前的參與者數
 
 # v0.22.0
 

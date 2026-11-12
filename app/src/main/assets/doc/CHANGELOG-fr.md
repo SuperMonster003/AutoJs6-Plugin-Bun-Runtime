@@ -15,6 +15,7 @@
 * `Amélioration` La récupération et le recyclage des images d'analyse caméra ne comptent pas dans la limite de 1024 appels à l'hôte par exécution, de sorte que les longues analyses ne sont pas interrompues pour cette raison
 * `Amélioration` Les appels qui suivent la progression et les résultats pendant un enregistrement ou un traitement ne comptent pas dans la limite de 1024 appels à l'hôte par exécution, de sorte que les longs enregistrements ou traitements ne sont pas interrompus pour cette raison
 * `Amélioration` Les déclarations TypeScript de host.video / host.audio (générées à partir de celles du plugin Node.js) suivent les options de 3-Slate Studio point par point: les options et résultats de chaque méthode et les champs d'une timeline compose ont des types exacts, que l'éditeur peut suggérer et vérifier; les formes que le plugin n'accepte pas (le format webp de frames, height dans frame / thumbnail, une chaîne dither dans toGif) disparaissent des déclarations, et flip accepte both; sans taille, host.video.record prend une taille par défaut adaptée aux encodeurs H.264 de l'appareil
+* `Amélioration` La déclaration TypeScript de host.images.getScreenCaptureOptions comprend désormais les propriétés shared et participants (nécessite AutoJs6 6.8.1 ou ultérieur), qui indiquent si cette exécution partage sa session de capture d'écran avec d'autres scripts, exécutions ou pages web et combien de participants la session compte actuellement
 
 # v0.22.0
 

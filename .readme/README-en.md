@@ -250,6 +250,7 @@ _2026/11/06_
 - `Improvement` Fetching and recycling camera analysis frames does not count toward the limit of 1024 host calls per execution, so long analyses are not cut off by it
 - `Improvement` Calls that check progress and results during recording and processing do not count toward the limit of 1024 host calls per execution, so long recordings or processing are not cut off by it
 - `Improvement` The host.video / host.audio TypeScript declarations (generated from those of the Node.js plugin) follow the 3-Slate Studio options item by item: the options and results of every method and the fields of a compose timeline have exact types, so editors can suggest and check them; forms the plugin does not take (the webp format of frames, height in frame / thumbnail, a dither string in toGif) are gone from the declarations, and flip accepts both; without a size, host.video.record takes a default size that fits the H.264 encoders of the device
+- `Improvement` The TypeScript declaration of host.images.getScreenCaptureOptions gains the shared and participants properties (requires AutoJs6 6.8.1 or later), telling whether this execution shares its screen capture session with other scripts, executions or web pages and how many participants the session currently has
 
 #### v0.22.0
 
