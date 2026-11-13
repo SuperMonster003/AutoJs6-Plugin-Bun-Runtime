@@ -137,6 +137,31 @@ test('a running operation is cancelled through its Promise and the host operatio
   assert.deepEqual(fake.cancels, [...fake.held.keys()]);
 });
 
+test('options.signal (Q55 (B)): an abort is cancel(), an aborted signal rejects at once, the signal never reaches the host', async () => {
+  const {host, fake} = await client(['pdf.control']);
+  await assert.rejects(host.pdf.info('/sdcard/a.pdf', {signal: AbortSignal.abort('early')}), error => error instanceof host.pdf.PdfError
+    && error.code === 'CANCELLED' && error.cause === 'early');
+  await assert.rejects(host.pdf.info('/sdcard/a.pdf', {signal: {aborted: false}}), error => error.code === 'INVALID_ARGUMENT');
+  assert.deepEqual(fake.starts, []);
+  const controller = new AbortController();
+  const pending = host.pdf.split('/sdcard/a.pdf', 1, {signal: controller.signal});
+  for (let n = 0; n < 100 && !fake.held.size; n++) await new Promise(resolve => setTimeout(resolve, 10));
+  controller.abort('user');
+  await assert.rejects(pending, error => error.code === 'CANCELLED' && error.cause === 'user');
+  assert.equal(pending.cancel(), false);
+  for (let n = 0; n < 100 && !fake.cancels.length; n++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(fake.cancels, [...fake.held.keys()]);
+  await assert.rejects(host.pdf.split('/sdcard/a.pdf', 1, {signal: AbortSignal.timeout(30)}), error => error.code === 'CANCELLED'
+    && error.cause?.name === 'TimeoutError');
+  assert.deepEqual(await host.pdf.merge(['/sdcard/a.pdf', '/sdcard/b.pdf'], 'merged.pdf', {signal: new AbortController().signal}),
+    {path: '/sdcard/Scripts/merged.pdf', pageCount: 3});
+  await host.pdf.fromHtml('<p>x</p>', 'x.pdf', {javaScript: false, signal: null});
+  assert.deepEqual(fake.starts.filter(x => x.name !== 'split').map(x => [x.name, x.input]), [
+    ['merge', [['/sdcard/a.pdf', '/sdcard/b.pdf'], 'merged.pdf', {}]],
+    ['fromHtml', ['<p>x</p>', 'x.pdf', {javaScript: false}]],
+  ]);
+});
+
 test('a document is frozen, its close is idempotent and calls after it are SESSION_CLOSED', async () => {
   const {host, fake} = await client(['pdf.control']);
   const doc = await host.pdf.open('/sdcard/a.pdf');

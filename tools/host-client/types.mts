@@ -195,7 +195,7 @@ host.video.trim("/sdcard/a.mp4");
 const pdfText: RuntimePdf.TextResult = await host.pdf.text("/sdcard/a.pdf", { pages: "1-2", onProgress: p => p.percent });
 const pdfShot: RuntimePdf.RenderedBase64 = await host.pdf.render("/sdcard/a.pdf", 1, { encoding: "base64" });
 const pdfFile: RuntimePdf.RenderedFile = await host.pdf.renderAsync("/sdcard/a.pdf", 1);
-const pdfJob: RuntimePdf.PdfPromise<RuntimePdf.PdfResult> = host.pdf.merge(["/sdcard/a.pdf", "/sdcard/b.pdf"], "merged.pdf");
+const pdfJob: RuntimePdf.PdfPromise<RuntimePdf.PdfResult> = host.pdf.merge(["/sdcard/a.pdf", "/sdcard/b.pdf"], "merged.pdf", { signal: AbortSignal.timeout(60000) });
 const pdfCancelled: boolean = pdfJob.cancel();
 const pdfDocument: RuntimePdf.PdfDocument = await host.pdf.open("/sdcard/a.pdf");
 const pdfSession: RuntimePdf.PdfViewSession = (await host.pdf.view("/sdcard/a.pdf")).on("close", event => event.reason);
@@ -203,3 +203,6 @@ const pdfError: RuntimePdf.PdfError = new host.pdf.PdfError("bad", "INVALID_ARGU
 void [pdfText.sources, pdfShot.base64, pdfFile.path, pdfCancelled, pdfDocument.pageCount, pdfSession.page, pdfError.code];
 // @ts-expect-error render takes a page
 host.pdf.render("/sdcard/a.pdf");
+await host.pdf.fromHtml("<p>x</p>", "x.pdf", { javaScript: false, signal: new AbortController().signal });
+// @ts-expect-error a signal is an AbortSignal
+host.pdf.info("/sdcard/a.pdf", { signal: 1 });

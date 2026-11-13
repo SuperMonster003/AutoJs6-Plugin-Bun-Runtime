@@ -8703,7 +8703,7 @@ export namespace RuntimeAudio {
 
 // BEGIN GENERATED PDF TYPES
 export namespace RuntimePdf {
-    /** A call in progress: `cancel()` answers true when it stopped a running call, which then rejects with CANCELLED. */
+    /** A call in progress: `cancel()` (or an abort of `options.signal`) answers true when it stopped a running call, which then rejects with CANCELLED. */
     type PdfPromise<T> = Promise<T> & { cancel(): boolean };
 
     /** `'1-3,5,8-'`, a page number (from 1) or a list of both. */
@@ -8717,9 +8717,22 @@ export namespace RuntimePdf {
         readonly total: number;
     }
 
-    /** A throwing or rejecting `onProgress` cancels the call, which rejects with that error. */
+    /** `AbortController#signal` or `AbortSignal.timeout(ms)`. */
+    interface AbortSignalLike {
+        readonly aborted: boolean;
+        readonly reason?: unknown;
+        addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void;
+        removeEventListener(type: 'abort', listener: () => void): void;
+    }
+
+    /**
+     * A throwing or rejecting `onProgress` cancels the call, which rejects with that error. An abort of `signal` is the
+     * call's `cancel()`, and a signal aborted already rejects at once: both reject with CANCELLED whose `cause` is the
+     * abort's reason. There is no timeout option; `AbortSignal.timeout(ms)` gives one.
+     */
     interface ProgressOptions {
         onProgress?: ((progress: Progress) => unknown) | null;
+        signal?: AbortSignalLike | null;
     }
 
     interface PasswordOptions extends ProgressOptions {
@@ -8948,6 +8961,8 @@ export namespace RuntimePdf {
         margin?: number;
         baseUrl?: string;
         timeout?: number;
+        /** Whether the scripts of the page run (default true); remote requests stay unanswered either way. */
+        javaScript?: boolean;
     }
 
     interface EncryptOptions extends PasswordOptions {
