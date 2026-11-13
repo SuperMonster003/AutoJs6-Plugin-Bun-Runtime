@@ -206,6 +206,11 @@ host.pdf.render("/sdcard/a.pdf");
 await host.pdf.fromHtml("<p>x</p>", "x.pdf", { javaScript: false, signal: new AbortController().signal });
 // @ts-expect-error a signal is an AbortSignal
 host.pdf.info("/sdcard/a.pdf", { signal: 1 });
+await host.pdf.merge(["/sdcard/a.pdf", "/sdcard/b.pdf"], "merged.pdf", { timeoutMs: 60000, displayNames: ["Cover", null] });
+// @ts-expect-error timeoutMs is a number of milliseconds
+host.pdf.info("/sdcard/a.pdf", { timeoutMs: "10" });
+// @ts-expect-error displayNames hold strings or null
+host.pdf.merge(["/sdcard/a.pdf"], "merged.pdf", { displayNames: [1] });
 const xlsxRows: any[] = await host.xlsx.read("/sdcard/a.xlsx", { sheet: 0, onProgress: p => p.percent });
 const xlsxJob: RuntimeXlsx.XlsxPromise<RuntimeXlsx.SheetResult> = host.xlsx.write("/sdcard/o.xlsx", [["when"], [new Date()]]);
 const xlsxCancelled: boolean = xlsxJob.cancel();

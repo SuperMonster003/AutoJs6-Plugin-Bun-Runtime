@@ -162,6 +162,34 @@ test('options.signal (Q55 (B)): an abort is cancel(), an aborted signal rejects 
   ]);
 });
 
+test('options.timeoutMs (Q93 (C)) is AbortSignal.timeout beside signal and stays in the client; merge displayNames (Q81 (B)) reach the host', async () => {
+  const {host, fake} = await client(['pdf.control']);
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 2147483648, '10']) {
+    await assert.rejects(host.pdf.info('/sdcard/a.pdf', {timeoutMs: bad}), error => error.code === 'INVALID_ARGUMENT');
+  }
+  assert.deepEqual(fake.starts, []);
+  let timedOut, viaSignal;
+  await assert.rejects(host.pdf.split('/sdcard/a.pdf', 1, {timeoutMs: 30}), error => (timedOut = error).code === 'CANCELLED');
+  await assert.rejects(host.pdf.split('/sdcard/a.pdf', 1, {signal: AbortSignal.timeout(30)}), error => (viaSignal = error).code === 'CANCELLED');
+  const shape = error => [error.message, error.cause instanceof DOMException, error.cause.name, error.cause.message];
+  assert.deepEqual(shape(timedOut), shape(viaSignal));
+  assert.equal(timedOut.cause.name, 'TimeoutError');
+  for (let n = 0; n < 100 && fake.cancels.length < 2; n++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(fake.cancels.length, 2);
+  // An abort first wins over a long timeout, which never fires afterwards.
+  const controller = new AbortController();
+  const aborted = host.pdf.split('/sdcard/a.pdf', 1, {signal: controller.signal, timeoutMs: 60000});
+  for (let n = 0; n < 100 && fake.starts.length < 3; n++) await new Promise(resolve => setTimeout(resolve, 10));
+  controller.abort('user');
+  await assert.rejects(aborted, error => error.code === 'CANCELLED' && error.cause === 'user');
+  assert.deepEqual(await host.pdf.merge(['/sdcard/a.pdf', '/sdcard/b.pdf'], 'merged.pdf', {timeoutMs: 60000, displayNames: ['Cover', null]}),
+    {path: '/sdcard/Scripts/merged.pdf', pageCount: 3});
+  assert.deepEqual(fake.starts.map(x => [x.name, x.input]), [
+    ['split', ['/sdcard/a.pdf', 1, {}]], ['split', ['/sdcard/a.pdf', 1, {}]], ['split', ['/sdcard/a.pdf', 1, {}]],
+    ['merge', [['/sdcard/a.pdf', '/sdcard/b.pdf'], 'merged.pdf', {displayNames: ['Cover', null]}]],
+  ]);
+});
+
 test('a document is frozen, its close is idempotent and calls after it are SESSION_CLOSED', async () => {
   const {host, fake} = await client(['pdf.control']);
   const doc = await host.pdf.open('/sdcard/a.pdf');
