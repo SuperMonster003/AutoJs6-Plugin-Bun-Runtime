@@ -8,7 +8,7 @@ import {createHostClient, HOST_API_METHODS} from '../../app/src/main/assets/auto
 const MODULE = ['info', 'sheetNames', 'read', 'readAll', 'write', 'writeAll', 'append', 'convert', 'toCsv', 'merge', 'split', 'dedupe',
   'recalc', 'encrypt', 'decrypt', 'sniff', 'open', 'create', 'createWriter', 'view'];
 function backend(grants) {
-  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), stages = [], staged = new Map(); let next = 0;
+  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), stages = [], staged = new Map(); let next = 0, views = 0;
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
   function xlsx(method, args) {
     if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
@@ -35,7 +35,7 @@ function backend(grants) {
       const bytes = staged.get(input); staged.delete(input);
       input = JSON.parse(bytes.toString('utf8'));
     }
-    starts.push({name, input, id, upload: typeof args[2] === 'string' ? args[2] : null});
+    starts.push({name, input, id, client, upload: typeof args[2] === 'string' ? args[2] : null});
     if (name === 'isAvailable') send(client, id, 'resolve', true);
     else if (name === 'read') send(client, id, 'resolve', [['when', 'n'], [{$d: 86400000}, 1]]);
     else if (name === 'write') {
@@ -56,7 +56,7 @@ function backend(grants) {
     } else if (name === 'view') {
       // A select event may come before the answer of view.
       send(client, id, 'event', {type: 'select', sheet: 'S', row: 1, col: 2, values: ['a']});
-      send(client, id, 'resolve', {id: 'view-1', type: 'SheetViewSession'});
+      send(client, id, 'resolve', {id: 'view-' + ++views, type: 'SheetViewSession'});
       held.set('view', {client, id});
     } else if (name === 'view.close') {
       const view = held.get('view');
@@ -65,7 +65,7 @@ function backend(grants) {
     } else send(client, id, 'resolve', null);
     return {id};
   }
-  return {starts, cancels, clients, stages, staged, async fetch(url, init) {
+  return {starts, cancels, clients, stages, staged, send, async fetch(url, init) {
     const capability = url.split('/').at(-1);
     if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: grants,
       limits: {maxRequestBytes: 65536, maxResultBytes: 262144, maxCallsPerExecution: 1024, maxConcurrentCalls: 4, callTimeoutMillis: 10000}});
@@ -159,6 +159,38 @@ test('a viewer session replays an early select and ends with its close event', a
   assert.deepEqual(await closing, {reason: 'finished'});
   assert.equal(session.isClosed, true);
   assert.equal(session.reason, 'finished');
+});
+
+test('the batch 5 keys reach the host as given and a viewer taken over ends with reason replaced (3-Tally Q30 (b), Q31 (c), Q35 (a), Q36 (b))', async () => {
+  const {host, fake} = await client(['xlsx.control']);
+  for (const options of [{outputPassword: 's3cret'}, {outputPassword: null}, {outputPassword: ''}, {outputPassword: undefined, header: false}])
+    await host.xlsx.merge(['a.xlsx', 'b.xlsx'], 'c.xlsx', options);
+  assert.deepEqual(fake.starts.filter(x => x.name === 'merge').map(x => x.input[2]),
+    [{outputPassword: 's3cret'}, {outputPassword: null}, {outputPassword: ''}, {header: false}]);
+  const job = host.xlsx.split('a.xlsx', 'out', {by: {rows: 100}, header: false});
+  while (!fake.starts.some(x => x.name === 'split')) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(fake.starts.find(x => x.name === 'split').input, ['a.xlsx', 'out', {by: {rows: 100}, header: false}]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(job.cancel(), true);
+  await assert.rejects(job, error => error.code === 'CANCELLED');
+  const first = await host.xlsx.view('a.xlsx', {selectable: 'cell'});
+  const second = await host.xlsx.view([['x']], {selectable: 'none'});
+  const views = fake.starts.filter(x => x.name === 'view');
+  assert.deepEqual(views.map(x => x.input[1]), [{selectable: 'cell'}, {selectable: 'none'}]);
+  const replaced = new Promise(resolve => first.once('close', resolve));
+  fake.send(views[0].client, views[0].id, 'event', {type: 'close', reason: 'replaced'});
+  assert.deepEqual(await replaced, {reason: 'replaced'});
+  assert.equal(first.isClosed, true);
+  assert.equal(first.reason, 'replaced');
+  await assert.rejects(first.state(), error => error.code === 'SESSION_CLOSED');
+  assert.equal(await first.close(), first);
+  assert(!fake.starts.some(x => x.name === 'view.close'), 'closing a replaced session does nothing');
+  assert.equal(second.isClosed, false);
+  assert.equal(await second.select(2), second);
+  assert.deepEqual(fake.starts.find(x => x.name === 'view.select').input, ['view-2', 2]);
+  const finished = new Promise(resolve => second.once('close', resolve));
+  assert.equal(await second.close({finish: true}), second);
+  assert.deepEqual(await finished, {reason: 'finished'});
 });
 
 test('arguments above 24 KiB reach the host in 16 KiB stage pieces and start names the upload (Q41 (a))', async () => {
