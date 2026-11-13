@@ -1,5 +1,5 @@
 import { createHostClient, type HostClient, type ScreenInfo, type RuntimeAxios, type RuntimeShell, type RuntimeUi, type RuntimeFloaty, type RuntimeWeb,
-  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose, type RuntimeVideo, type RuntimeAudio, type RuntimePdf } from "../../app/src/main/assets/autojs6/host-client.mjs";
+  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose, type RuntimeVideo, type RuntimeAudio, type RuntimePdf, type RuntimeXlsx } from "../../app/src/main/assets/autojs6/host-client.mjs";
 
 const host: HostClient = await createHostClient();
 const traditional: string = await host.opencc("汉语", "s2t");
@@ -206,3 +206,18 @@ host.pdf.render("/sdcard/a.pdf");
 await host.pdf.fromHtml("<p>x</p>", "x.pdf", { javaScript: false, signal: new AbortController().signal });
 // @ts-expect-error a signal is an AbortSignal
 host.pdf.info("/sdcard/a.pdf", { signal: 1 });
+const xlsxRows: any[] = await host.xlsx.read("/sdcard/a.xlsx", { sheet: 0, onProgress: p => p.percent });
+const xlsxJob: RuntimeXlsx.XlsxPromise<RuntimeXlsx.SheetResult> = host.xlsx.write("/sdcard/o.xlsx", [["when"], [new Date()]]);
+const xlsxCancelled: boolean = xlsxJob.cancel();
+const xlsxBook: RuntimeXlsx.Workbook = await host.xlsx.open("/sdcard/a.xlsx");
+const xlsxSheet: RuntimeXlsx.Sheet = await xlsxBook.sheet("S");
+const xlsxCount: number = await xlsxSheet.eachRow((rows, startRow) => rows.length + startRow > 0);
+for await (const chunk of xlsxSheet.eachRow({ batch: 500 })) void [chunk.rows, chunk.startRow];
+const xlsxWriter: RuntimeXlsx.Writer = await host.xlsx.createWriter("/sdcard/o.csv");
+await xlsxWriter.addRow([1, "a", null]);
+const xlsxWritten: RuntimeXlsx.SheetResult = await xlsxWriter.closeAsync({ onProgress: p => p.percent });
+const xlsxSession: RuntimeXlsx.SheetViewSession = (await host.xlsx.view("/sdcard/a.xlsx")).on("close", event => event.reason);
+const xlsxError: RuntimeXlsx.XlsxError = new host.xlsx.XlsxError("bad", "INVALID_ARGUMENT");
+void [xlsxRows, xlsxCancelled, xlsxCount, xlsxWriter.rowCount, xlsxWritten, xlsxSession.isClosed, xlsxError.code];
+// @ts-expect-error write takes rows
+host.xlsx.write("/sdcard/o.xlsx");

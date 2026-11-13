@@ -1457,6 +1457,21 @@ See Documentation `api/runtimeApis.md` for signatures. `node tools/host-client/s
 
 `node tools/host-client/sync-pdf.mjs --check` verifies that the facade and declarations equal Node's; `node --test tools/host-client/pdf.test.mjs` runs the client regressions.
 
+## XLSX (2026-11-13, 3-Tally Sheet P1.4)
+
+`host.xlsx` is Node's `xlsx` module (`require("xlsx")` / `autojs6:xlsx`, 3-Tally Sheet board Q24 (a)) under the independent, default-off `xlsx.control` grant, one of the plugin-family grants of the host's settings. It needs 3-Tally Sheet 1.0.0 or later and host 6.8.1; without the plugin, calls reject with the `PLUGIN_UNAVAILABLE` XlsxError. Members, arguments, options, results and error codes are Rhino's `xlsx`: the 21 module methods `isAvailable`, `info`, `sheetNames`, `read`, `readAll`, `write`, `writeAll`, `append`, `convert`, `toCsv`, `merge`, `split`, `dedupe`, `recalc`, `encrypt`, `decrypt`, `sniff`, `open`, `create`, `createWriter` and `view`, each but `isAvailable` with its Async form, and `XlsxError` (42 exports). A name and its Async form are the same call returning a Promise with a non-enumerable `cancel()`, and both take `options.onProgress` (D108); failures reject with `XlsxError` (`code`; request failures such as `NOT_GRANTED` also carry `capability`).
+
+- Values: arguments are JSON values; a `Date` crosses as `{$d: epochMillis}` and comes back as a `Date` (D31).
+- Grants: `xlsx.control` answers every operation, reading, writing files and the viewer included; a missing grant rejects with the `NOT_GRANTED` XlsxError of `xlsx.control`.
+- Order (D105): calls on one workbook with its sheets, one writer or one viewer session reach the host in the script's order; a started `eachRow` stream releases the next call, and a call cancelled while queued releases only itself.
+- `open` / `create` resolve a frozen `Workbook` (`format`, `mode`, `isClosed`, Rhino's 12 methods with their Async forms, `properties()`, `close`); `sheet` / `addSheet` / `copySheet` a frozen `Sheet` (`name`, which follows `renameSheet`, Rhino's 28 methods, `eachRow`, `properties()`) (D109). `close` is idempotent, later calls reject with `SESSION_CLOSED`, and a workbook left open is closed when the execution ends.
+- Rows (D107): `sheet.eachRow(callback, options?)` resolves the rows delivered, the callback taking `(rows, startRow)` (`false` stops, a Promise is awaited); `sheet.eachRow(options?)` is an async iterator of `{rows, startRow}` chunks that starts at its first `next()`, and a consumer two chunks behind pauses the host's reader.
+- Writer (D106): `createWriter` resolves a frozen `Writer` (`format`, `rowCount`, `addSheet`, `addRow`, `addRows`, `close`, `abort` with their Async forms). `addRow` without options buffers rows in the client and sends them by 1000 as `addRows`; other calls flush first, and `close({onProgress})` (Q40 (a), host 2dcfe33025 or later) sends the rest and finishes the file.
+- `view` resolves a `SheetViewSession` (`isClosed`, `reason`) with the `select` / `close` events, `update`, `select`, `state` and `close`; events that come before a listener wait for it (up to 32 of each name). `close({finish: true})` finishes the viewer with reason `finished`; a viewer whose events are not drained closes with reason `overflow`, and an open viewer keeps the execution alive until its `close` event.
+- `xlsx.control` calls are not charged to the ordinary 1024-call execution quota, since the client polls while an operation or a row stream runs or a viewer is open; grant, size, concurrency and per-RPC deadline checks remain.
+
+`node tools/host-client/sync-xlsx.mjs --check` verifies that the facade and declarations equal Node's; `node --test tools/host-client/xlsx.test.mjs` runs the client regressions.
+
 ## Mail accounts, messages and watches (2026-10-21)
 
 Node 1.27.0 exposes `mail` / `autojs6:mail` and explicit `$autojs.mail` in the main thread, with the same facade in CommonJS, ESM and nested Workers. Bun 0.16.0 exposes `host.mail` under the independent, default-off `mail.control` grant. The 57 registered root names cover default-account forwarding, provider presets and saved-account queries. Network operations return Promises; Async names are aliases and `folder()` is a local helper. Clients also support folder/message/attachment helpers and observable watches.

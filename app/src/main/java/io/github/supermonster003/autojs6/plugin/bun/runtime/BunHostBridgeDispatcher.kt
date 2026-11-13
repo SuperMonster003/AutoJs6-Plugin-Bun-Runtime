@@ -73,8 +73,9 @@ internal class BunHostBridgeDispatcher(
             // gallery and batch rename clients poll while a viewer is open or a user decides (P4.5). The camera client pulls
             // one frame per call while an analysis runs and recycles each frame when its callback returns (3-Prism Camera P1.5,
             // Q32 (a)); a bare recycle only frees a handle of this execution, so it is not charged either. The video / audio
-            // client polls while a recording or a 3-Slate Studio task runs (3-Slate Studio P1.6), and the pdf client while a
-            // 3-Paper PDF job runs or a viewer is open (3-Paper PDF P1.5).
+            // client polls while a recording or a 3-Slate Studio task runs (3-Slate Studio P1.6), the pdf client while a
+            // 3-Paper PDF job runs or a viewer is open (3-Paper PDF P1.5), and the xlsx client while a 3-Tally Sheet job or a
+            // row stream runs or a viewer is open (3-Tally Sheet P1.4).
             if (capability !in STREAMING && !isRecycle(capability, requestJson) && attempted.incrementAndGet() > maxCalls) {
                 return error(429, capability, TOO_MANY_REQUESTS, "Call limit of $maxCalls per execution reached")
             }
@@ -151,7 +152,7 @@ internal class BunHostBridgeDispatcher(
 
         private val STREAMING = setOf(
             "agent.control", "ai.control", "flow.control", "speech.control", "epub.control", "gallery.control", "camera.control", "mediastudio.control", "pdf.control",
-            "batchrename.control", "mail.control", "console.control",
+            "xlsx.control", "batchrename.control", "mail.control", "console.control",
         )
 
         /** Exactly the body of the host client's images.recycle for one handle: {"method":"recycle","args":[{"id":ID,"__autojs6ImageHandle":ID}]}. */
