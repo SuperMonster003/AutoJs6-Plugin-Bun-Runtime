@@ -45,7 +45,7 @@ export const HOST_API_METHODS = Object.freeze({
   "camera.control": Object.freeze(["open","start","poll","cancel","close","frame","recycle"]),
   "mediastudio.control": Object.freeze(["open","start","poll","cancel","close"]),
   "pdf.control": Object.freeze(["open","start","poll","cancel","close"]),
-  "xlsx.control": Object.freeze(["open","start","poll","cancel","close"]),
+  "xlsx.control": Object.freeze(["open","stage","start","poll","cancel","close"]),
   "batchrename.control": Object.freeze(["open","start","poll","cancel","close"]),
   "speech.control": Object.freeze(["open","start","poll","cancel","uploadBegin","uploadChunk","uploadDiscard","close"]),
   "tts.control": Object.freeze(["open","invoke","drain","stopTask","close"]),
@@ -21241,6 +21241,18 @@ function __autojs6_bun_host_info() {
         }
       } finally { pumping = false; if (records.size && epoch === generation) setTimeout(pump, 0); }
     }
+    // Arguments above one bridge request (the Node broker takes 32 KiB of arguments, Bun 64 KiB per request; 1000 buffered
+    // Writer rows are often more) reach the host in pieces first, and start names the upload (3-Tally Sheet Q41 (a)).
+    const STAGE_ABOVE = 24 * 1024, STAGE_PIECE = 16 * 1024;
+    async function staged(id, payload) {
+      const bytes = Buffer.from(JSON.stringify(payload), "utf8");
+      if (bytes.length <= STAGE_ABOVE) return payload;
+      let upload = null;
+      for (let offset = 0; offset < bytes.length; offset += STAGE_PIECE) {
+        upload = (await raw("stage", [id, upload, bytes.subarray(offset, offset + STAGE_PIECE).toString("base64")])).id;
+      }
+      return upload;
+    }
     async function begin(record, label, min, max, args, options) {
       if (args.length < min) throw invalid(label + " needs at least " + min + " argument(s), got " + args.length);
       if (args.length > max) throw invalid(label + " takes at most " + max + " argument(s), got " + args.length);
@@ -21257,7 +21269,10 @@ function __autojs6_bun_host_info() {
       record.client = await client();
       if (record.settled) return;
       if (epoch !== generation) throw new XlsxError("XLSX client closed", "INTERNAL");
-      const descriptor = await raw("start", [record.client, record.operation, payload], permissions(record.operation));
+      const input = await staged(record.client, payload);
+      if (record.settled) return;
+      if (epoch !== generation) throw new XlsxError("XLSX client closed", "INTERNAL");
+      const descriptor = await raw("start", [record.client, record.operation, input], permissions(record.operation));
       record.key = descriptor.id;
       if (record.settled) return abandon(record);
       if (epoch !== generation) throw new XlsxError("XLSX client closed", "INTERNAL");

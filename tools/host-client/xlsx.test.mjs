@@ -8,20 +8,34 @@ import {createHostClient, HOST_API_METHODS} from '../../app/src/main/assets/auto
 const MODULE = ['info', 'sheetNames', 'read', 'readAll', 'write', 'writeAll', 'append', 'convert', 'toCsv', 'merge', 'split', 'dedupe',
   'recalc', 'encrypt', 'decrypt', 'sniff', 'open', 'create', 'createWriter', 'view'];
 function backend(grants) {
-  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(); let next = 0;
+  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), stages = [], staged = new Map(); let next = 0;
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
   function xlsx(method, args) {
     if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
     if (method === 'close') return clients.delete(args[0]);
     if (method === 'cancel') { cancels.push(args[1]); return true; }
+    if (method === 'stage') {
+      // The host's RuntimeOperationClients.stage: pieces join by bytes, start takes the upload once (Q41 (a)).
+      const upload = args[1] ?? 'upload-' + ++next;
+      assert(args[1] === null || staged.has(upload), 'unknown upload');
+      stages.push(args);
+      staged.set(upload, Buffer.concat([staged.get(upload) ?? Buffer.alloc(0), Buffer.from(args[2], 'base64')]));
+      return {id: upload};
+    }
     if (method === 'poll') {
       const queued = clients.get(args[0]), found = queued.filter(x => args[1].includes(x.id));
       clients.set(args[0], queued.filter(x => !found.includes(x)));
       return found;
     }
     assert.equal(method, 'start');
-    const [client, name, input] = args, id = 'op-' + ++next;
-    starts.push({name, input, id});
+    const [client, name] = args, id = 'op-' + ++next;
+    let input = args[2];
+    if (typeof input === 'string') {
+      assert(staged.has(input), 'unknown upload');
+      const bytes = staged.get(input); staged.delete(input);
+      input = JSON.parse(bytes.toString('utf8'));
+    }
+    starts.push({name, input, id, upload: typeof args[2] === 'string' ? args[2] : null});
     if (name === 'isAvailable') send(client, id, 'resolve', true);
     else if (name === 'read') send(client, id, 'resolve', [['when', 'n'], [{$d: 86400000}, 1]]);
     else if (name === 'write') {
@@ -51,7 +65,7 @@ function backend(grants) {
     } else send(client, id, 'resolve', null);
     return {id};
   }
-  return {starts, cancels, clients, async fetch(url, init) {
+  return {starts, cancels, clients, stages, staged, async fetch(url, init) {
     const capability = url.split('/').at(-1);
     if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: grants,
       limits: {maxRequestBytes: 65536, maxResultBytes: 262144, maxCallsPerExecution: 1024, maxConcurrentCalls: 4, callTimeoutMillis: 10000}});
@@ -63,6 +77,7 @@ function backend(grants) {
     if (request.action === 'poll') { value = {done: true, value: transports.get(request.id)}; transports.delete(request.id); }
     else {
       assert.equal(request.action, 'start'); assert.equal(request.timeoutMs, 10000); assert.equal(request.module, undefined);
+      assert(Buffer.byteLength(init.body) <= 65536, 'a request stays within the 64 KiB contract');
       const id = 'transport-' + ++next; transports.set(id, xlsx(request.method, request.args)); value = {id};
     }
     return Response.json({ok: true, capability, result: {value}});
@@ -71,7 +86,7 @@ function backend(grants) {
 const client = grants => { const fake = backend(grants); return createHostClient({socket: '/xlsx.sock', fetch: fake.fetch}).then(host => ({host, fake})); };
 
 test('host.xlsx is the Node module over xlsx.control, and a missing grant rejects with XlsxError NOT_GRANTED', async () => {
-  assert.deepEqual(HOST_API_METHODS['xlsx.control'], ['open', 'start', 'poll', 'cancel', 'close']);
+  assert.deepEqual(HOST_API_METHODS['xlsx.control'], ['open', 'stage', 'start', 'poll', 'cancel', 'close']);
   const {host} = await client(['device.info']);
   assert.deepEqual(Object.keys(host.xlsx), ['XlsxError', 'isAvailable', ...MODULE.flatMap(name => [name, name + 'Async'])]);
   assert.equal(Object.keys(host.xlsx).length, 42);
@@ -144,4 +159,32 @@ test('a viewer session replays an early select and ends with its close event', a
   assert.deepEqual(await closing, {reason: 'finished'});
   assert.equal(session.isClosed, true);
   assert.equal(session.reason, 'finished');
+});
+
+test('arguments above 24 KiB reach the host in 16 KiB stage pieces and start names the upload (Q41 (a))', async () => {
+  const {host, fake} = await client(['xlsx.control']);
+  await host.xlsx.write('/sdcard/o.xlsx', [['when'], [new Date(5)]]);
+  assert.equal(fake.stages.length, 0, 'small arguments go with start');
+  const rows = Array.from({length: 1000}, (_, i) => ['中文-' + i, i * 1.5, new Date(i), 'x'.repeat(60)]);
+  await host.xlsx.write('/sdcard/big.xlsx', rows, {sheet: 'S'});
+  const start = fake.starts.at(-1), bytes = Buffer.byteLength(JSON.stringify(['/sdcard/big.xlsx',
+    rows.map(row => row.map(value => value instanceof Date ? {$d: value.getTime()} : value)), {sheet: 'S'}]));
+  assert(bytes > 64 * 1024, 'the rows exceed one request');
+  assert.equal(fake.stages.length, Math.ceil(bytes / (16 * 1024)));
+  assert.equal(fake.stages[0][1], null);
+  for (const stage of fake.stages.slice(1)) assert.equal(stage[1], start.upload);
+  for (const stage of fake.stages) assert(Buffer.from(stage[2], 'base64').length <= 16 * 1024);
+  assert.equal(start.name, 'write');
+  assert.equal(start.input[1].length, 1000);
+  assert.deepEqual(start.input[1][999], ['中文-999', 1498.5, {$d: 999}, 'x'.repeat(60)]);
+  assert.equal(fake.staged.size, 0);
+  // A writer's chunk of 1000 rows is staged as well.
+  const writer = await host.xlsx.createWriter('/sdcard/o.csv'), before = fake.stages.length;
+  for (const row of rows) writer.addRow(row);
+  await writer.close();
+  assert(fake.stages.length > before);
+  const chunk = fake.starts.find(x => x.name === 'writer.addRows');
+  assert.equal(chunk.input[1].length, 1000);
+  assert.notEqual(chunk.upload, null);
+  assert.equal(fake.staged.size, 0);
 });
