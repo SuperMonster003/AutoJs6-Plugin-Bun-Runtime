@@ -211,6 +211,20 @@ await host.pdf.merge(["/sdcard/a.pdf", "/sdcard/b.pdf"], "merged.pdf", { timeout
 host.pdf.info("/sdcard/a.pdf", { timeoutMs: "10" });
 // @ts-expect-error displayNames hold strings or null
 host.pdf.merge(["/sdcard/a.pdf"], "merged.pdf", { displayNames: [1] });
+// The choices of the host (3-Paper board Q140 (A)) and the close reasons it sends (Q143 (A)).
+await host.pdf.text("/sdcard/a.pdf", { layout: "raw", ocr: true, ocrOptions: { mode: "rapid" } });
+// @ts-expect-error layout is 'reading' or 'raw'
+host.pdf.text("/sdcard/a.pdf", { layout: true });
+// @ts-expect-error ocrOptions.mode names an OCR engine
+host.pdf.text("/sdcard/a.pdf", { ocr: true, ocrOptions: { mode: "tesseract" } });
+await host.pdf.fromImages(["/sdcard/a.png"], "a.pdf", { pageSize: "A4", fit: "cover", orientation: "landscape" });
+// @ts-expect-error fit is 'contain' or 'cover'
+host.pdf.fromImages(["/sdcard/a.png"], "a.pdf", { fit: "fill" });
+// @ts-expect-error outline is 'merge' or 'none'
+host.pdf.merge(["/sdcard/a.pdf"], "merged.pdf", { outline: "flat" });
+const pdfReasons: RuntimePdf.CloseReason[] = ["closed", "replaced", "timeout", "host", "finished", "overflow", "error"];
+const pdfStages: RuntimePdf.ProgressStage[] = ["opening", "processing", "writing", "ocr"];
+void [pdfReasons, pdfStages];
 const xlsxRows: any[] = await host.xlsx.read("/sdcard/a.xlsx", { sheet: 0, onProgress: p => p.percent });
 const xlsxJob: RuntimeXlsx.XlsxPromise<RuntimeXlsx.SheetResult> = host.xlsx.write("/sdcard/o.xlsx", [["when"], [new Date()]]);
 const xlsxCancelled: boolean = xlsxJob.cancel();
