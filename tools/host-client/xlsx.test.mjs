@@ -9,6 +9,8 @@ const MODULE = ['info', 'sheetNames', 'read', 'readAll', 'write', 'writeAll', 'a
   'recalc', 'encrypt', 'decrypt', 'sniff', 'open', 'create', 'createWriter', 'view'];
 function backend(grants) {
   const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), stages = [], staged = new Map(); let next = 0, views = 0;
+  // `failures`: {name, error} rejections the next start of that operation answers. zh-CN: 该操作下一次 start 回答的拒绝.
+  const failures = [];
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
   function xlsx(method, args) {
     if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
@@ -36,7 +38,9 @@ function backend(grants) {
       input = JSON.parse(bytes.toString('utf8'));
     }
     starts.push({name, input, id, client, upload: typeof args[2] === 'string' ? args[2] : null});
-    if (name === 'isAvailable') send(client, id, 'resolve', true);
+    const failure = failures.findIndex(x => x.name === name);
+    if (failure >= 0) send(client, id, 'reject', failures.splice(failure, 1)[0].error);
+    else if (name === 'isAvailable') send(client, id, 'resolve', true);
     else if (name === 'read') send(client, id, 'resolve', [['when', 'n'], [{$d: 86400000}, 1]]);
     else if (name === 'write') {
       send(client, id, 'progress', {percent: 100, stage: 'write'});
@@ -65,7 +69,7 @@ function backend(grants) {
     } else send(client, id, 'resolve', null);
     return {id};
   }
-  return {starts, cancels, clients, stages, staged, send, async fetch(url, init) {
+  return {starts, cancels, clients, stages, staged, send, failures, async fetch(url, init) {
     const capability = url.split('/').at(-1);
     if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: grants,
       limits: {maxRequestBytes: 65536, maxResultBytes: 262144, maxCallsPerExecution: 1024, maxConcurrentCalls: 4, callTimeoutMillis: 10000}});
@@ -147,6 +151,28 @@ test('a workbook streams rows in order, a writer buffers rows and closes with pr
   assert.deepEqual(fake.starts.find(x => x.name === 'writer.addRows').input.slice(1), [[[1], [2], [{$d: 7}]]]);
   for (let n = 0; n < 50 && !fake.cancels.length; n++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(fake.cancels, [fake.starts.at(-1).id]);
+});
+
+test('a writer puts back only the rows the host did not accept, counts what addRows sent, and keeps its count after abort (Q100 (a), D201)', async () => {
+  const {host, fake} = await client(['xlsx.control']);
+  const writer = await host.xlsx.createWriter('/sdcard/o.csv');
+  const sends = () => fake.starts.filter(x => x.name === 'writer.addRows');
+  fake.failures.push({name: 'writer.addRows', error: {code: 'ERR_AUTOJS6_XLSX_LIMIT_EXCEEDED', message: 'chunk 2 failed', acceptedRows: 600}});
+  for (let i = 0; i < 999; i++) writer.addRow([i]);
+  await assert.rejects(writer.addRow([999]), error => error.code === 'LIMIT_EXCEEDED' && !('acceptedRows' in error));
+  assert.equal(writer.rowCount, 1000);
+  await writer.addSheet('next');
+  assert.deepEqual(sends().map(x => x.input[1].length), [1000, 400], 'the retry sends only the 400 rows the host did not take');
+  assert.deepEqual(sends()[1].input[1][0], [600]);
+  fake.failures.push({name: 'writer.addRows', error: {code: 'ERR_AUTOJS6_XLSX_INVALID_ARGUMENT', message: 'row 2 is invalid', acceptedRows: 1}});
+  await assert.rejects(writer.addRows([['a'], ['b']]), error => error.code === 'INVALID_ARGUMENT');
+  assert.equal(writer.rowCount, 1001, 'as Rhino, the row that left counts');
+  writer.addRow(['c']);
+  assert.equal(await writer.abort(), null);
+  assert.equal(writer.rowCount, 1002, 'as Rhino, abort keeps the count');
+  await assert.rejects(writer.addRow(['d']), error => error.code === 'SESSION_CLOSED');
+  assert.equal(writer.rowCount, 1002);
+  assert.equal(sends().length, 3, 'the aborted row never left');
 });
 
 test('a viewer session replays an early select and ends with its close event', async () => {
