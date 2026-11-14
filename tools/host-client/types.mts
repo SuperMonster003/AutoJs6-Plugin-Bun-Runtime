@@ -225,11 +225,29 @@ host.pdf.merge(["/sdcard/a.pdf"], "merged.pdf", { outline: "flat" });
 const pdfReasons: RuntimePdf.CloseReason[] = ["closed", "replaced", "timeout", "host", "finished", "overflow", "error"];
 const pdfStages: RuntimePdf.ProgressStage[] = ["opening", "processing", "writing", "ocr"];
 void [pdfReasons, pdfStages];
-const xlsxRows: any[] = await host.xlsx.read("/sdcard/a.xlsx", { sheet: 0, onProgress: p => p.percent });
-const xlsxJob: RuntimeXlsx.XlsxPromise<RuntimeXlsx.SheetResult> = host.xlsx.write("/sdcard/o.xlsx", [["when"], [new Date()]]);
+const xlsxRows: any[] = await host.xlsx.read("/sdcard/a.xlsx", { sheet: 1, mode: "stream", header: true, limit: 10 });
+const xlsxJob: RuntimeXlsx.XlsxPromise<RuntimeXlsx.SheetResult> = host.xlsx.write("/sdcard/o.xlsx", [["when"], [new Date()]], { autoFilter: true, freeze: 1, onProgress: p => p.percent });
+const xlsxConverted: RuntimeXlsx.SheetResult = await host.xlsx.convertAsync("/sdcard/a.csv", { format: "xlsx", sourceEncoding: "GBK" });
+const xlsxSplit: RuntimeXlsx.SplitResult = await host.xlsx.split("/sdcard/a.xlsx", null, { by: { column: "C" }, sheet: 1 });
+await host.xlsx.write("/sdcard/f.xlsx", [[{ f: "SUM(1,2)", style: { font: { bold: true } } }], { A: 1 }], { formulas: true });
+// @ts-expect-error onProgress belongs to the progress methods
+host.xlsx.info("/sdcard/a.xlsx", { onProgress: () => {} });
+// @ts-expect-error read takes header as a boolean
+host.xlsx.read("/sdcard/a.xlsx", { header: ["a"] });
+// @ts-expect-error autoFilter is true or a range
+host.xlsx.write("/sdcard/o.xlsx", [[1]], { autoFilter: false });
 const xlsxCancelled: boolean = xlsxJob.cancel();
 const xlsxBook: RuntimeXlsx.Workbook = await host.xlsx.open("/sdcard/a.xlsx");
 const xlsxSheet: RuntimeXlsx.Sheet = await xlsxBook.sheet("S");
+const xlsxRecalc: RuntimeXlsx.RecalcSummary = await xlsxBook.recalc();
+const xlsxSaved: RuntimeXlsx.SheetResult = await xlsxBook.save({ password: null, onProgress: p => p.stage });
+const xlsxSetRows: number = await xlsxSheet.setRows(2, [[1, 2]], { style: { fill: "#FFEE00" } });
+const xlsxHits: RuntimeXlsx.FindHit[] = await xlsxSheet.find("a", { limit: 5 });
+const xlsxRules: RuntimeXlsx.RuleEntry<RuntimeXlsx.ConditionalFormatRule>[] = await xlsxSheet.conditionalFormats();
+await xlsxSheet.addConditionalFormat("A1:A9", { type: "cellIs", operator: "gt", value: 3, style: { fill: "#FF0000" } });
+void [xlsxConverted.path, xlsxSplit.paths, xlsxRecalc.evaluated, xlsxSaved.path, xlsxSetRows, xlsxHits, xlsxRules];
+// @ts-expect-error a workbook in memory has no stream mode
+host.xlsx.create({ mode: "stream" });
 const xlsxCount: number = await xlsxSheet.eachRow((rows, startRow) => rows.length + startRow > 0);
 for await (const chunk of xlsxSheet.eachRow({ batch: 500 })) void [chunk.rows, chunk.startRow];
 const xlsxWriter: RuntimeXlsx.Writer = await host.xlsx.createWriter("/sdcard/o.csv");
