@@ -306,3 +306,33 @@ test('Sheet reads index / rows / cols / dimension as Promises of the live figure
   assert.equal(fake.starts.filter(x => x.name === 'sheet.properties').length, 4);
   await book.close();
 });
+
+test('a viewer session has the EventEmitter members of Rhino: prepend order, sticky arguments, the listener limit, getTimer null (3-Tally Sheet Q111 (b))', async () => {
+  const {host} = await client(['xlsx.control']);
+  const session = await host.xlsx.view('/sdcard/a.xlsx');
+  for (const name of ['emit', 'emitSticky', 'eventNames', 'getMaxListeners', 'getTimer', 'listeners', 'prependListener', 'prependOnceListener', 'setMaxListeners'])
+    assert.equal(typeof session[name], 'function', name);
+  const calls = [], added = [];
+  session.on('newListener', name => added.push(name));
+  const a = (...args) => calls.push(['a', ...args]), b = (...args) => calls.push(['b', ...args]);
+  session.on('custom', a);
+  session.prependOnceListener('custom', b);
+  assert.equal(session.emit('custom', 1), true);
+  assert.equal(session.emit('custom', 2), true);
+  assert.equal(session.emit('nobody'), false);
+  assert.deepEqual(calls, [['b', 1], ['a', 1], ['a', 2]]);
+  assert.equal(session.emitSticky('ready', 'x'), false);
+  session.once('ready', a);
+  assert.deepEqual(calls.at(-1), ['a', 'x']);
+  assert.deepEqual(session.listeners('ready'), []);
+  assert.deepEqual(added, ['newListener', 'custom', 'custom', 'ready']);
+  assert.deepEqual(session.eventNames(), ['newListener', 'custom', 'ready']);
+  assert.equal(session.setMaxListeners(1).getMaxListeners(), 1);
+  assert.throws(() => session.prependListener('custom', b), {name: 'RangeError', message: 'Max listeners exceeded: 1.'});
+  assert.equal(session.getTimer(), null);
+  // The early select of the viewer still waits for a listener.
+  session.setMaxListeners(10);
+  const selected = await new Promise(resolve => session.prependListener('select', resolve));
+  assert.deepEqual(selected, {sheet: 'S', row: 1, col: 2, values: ['a']});
+  await session.close({finish: true});
+});
