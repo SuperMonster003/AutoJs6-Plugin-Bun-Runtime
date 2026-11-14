@@ -53,6 +53,7 @@ function backend(grants) {
     else if (name === 'split') held.set('split', id);
     else if (name === 'open') send(client, id, 'resolve', {id: 'book-1', type: 'Workbook', format: 'xlsx', mode: 'edit'});
     else if (name === 'workbook.sheet') send(client, id, 'resolve', {id: 'sheet-1', type: 'Sheet', name: input[1], workbook: input[0]});
+    else if (name === 'sheet.properties') send(client, id, 'resolve', {name: 'S', index: 1, rows: 3, cols: 2, dimension: 'A1:B3'});
     else if (name === 'sheet.read') send(client, id, 'resolve', [[1, 2]]);
     else if (name === 'sheet.eachRow') {
       for (let i = 0; i < 3; i++) send(client, id, 'rows', {rows: [[i], [{$d: i}]], startRow: i * 2 + 1});
@@ -292,4 +293,16 @@ test('arguments above 24 KiB reach the host in 16 KiB stage pieces and start nam
   assert.equal(chunk.input[1].length, 1000);
   assert.notEqual(chunk.upload, null);
   assert.equal(fake.staged.size, 0);
+});
+
+test('Sheet reads index / rows / cols / dimension as Promises of the live figures, one host call each (3-Tally Sheet Q110 (b))', async () => {
+  const {host, fake} = await client(['xlsx.control']);
+  const book = await host.xlsx.open('/sdcard/a.xlsx');
+  const sheet = await book.sheet('S');
+  assert.deepEqual(Object.keys(sheet).slice(0, 5), ['name', 'index', 'rows', 'cols', 'dimension']);
+  const reading = sheet.rows;
+  assert(reading instanceof Promise);
+  assert.deepEqual(await Promise.all([sheet.index, reading, sheet.cols, sheet.dimension]), [1, 3, 2, 'A1:B3']);
+  assert.equal(fake.starts.filter(x => x.name === 'sheet.properties').length, 4);
+  await book.close();
 });
