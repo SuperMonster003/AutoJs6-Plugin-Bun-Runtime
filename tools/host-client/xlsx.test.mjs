@@ -11,11 +11,14 @@ function backend(grants) {
   const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), stages = [], staged = new Map(); let next = 0, views = 0;
   // `failures`: {name, error} rejections the next start of that operation answers. zh-CN: 该操作下一次 start 回答的拒绝.
   const failures = [];
+  // `holding`: names whose next start waits for the test; a cancel of one lands in `cancelled` ({client, id}), whose answer
+  // the test sends, as the host's reportsCancel (Q104 (b)). zh-CN: 下一次 start 等待用例作答的操作名; 其取消记入 `cancelled`, 由用例作答.
+  const holding = [], waiting = new Map(), cancelled = [];
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
   function xlsx(method, args) {
     if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
     if (method === 'close') return clients.delete(args[0]);
-    if (method === 'cancel') { cancels.push(args[1]); return true; }
+    if (method === 'cancel') { cancels.push(args[1]); if (waiting.has(args[1])) cancelled.push(waiting.get(args[1])); return true; }
     if (method === 'stage') {
       // The host's RuntimeOperationClients.stage: pieces join by bytes, start takes the upload once (Q41 (a)).
       const upload = args[1] ?? 'upload-' + ++next;
@@ -38,6 +41,7 @@ function backend(grants) {
       input = JSON.parse(bytes.toString('utf8'));
     }
     starts.push({name, input, id, client, upload: typeof args[2] === 'string' ? args[2] : null});
+    if (holding[0] === name) { holding.shift(); waiting.set(id, {client, id}); return {id}; }
     const failure = failures.findIndex(x => x.name === name);
     if (failure >= 0) send(client, id, 'reject', failures.splice(failure, 1)[0].error);
     else if (name === 'isAvailable') send(client, id, 'resolve', true);
@@ -69,7 +73,7 @@ function backend(grants) {
     } else send(client, id, 'resolve', null);
     return {id};
   }
-  return {starts, cancels, clients, stages, staged, send, failures, async fetch(url, init) {
+  return {starts, cancels, clients, stages, staged, send, failures, holding, cancelled, async fetch(url, init) {
     const capability = url.split('/').at(-1);
     if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: grants,
       limits: {maxRequestBytes: 65536, maxResultBytes: 262144, maxCallsPerExecution: 1024, maxConcurrentCalls: 4, callTimeoutMillis: 10000}});
@@ -153,7 +157,7 @@ test('a workbook streams rows in order, a writer buffers rows and closes with pr
   assert.deepEqual(fake.cancels, [fake.starts.at(-1).id]);
 });
 
-test('a writer puts back only the rows the host did not accept, counts what addRows sent, and keeps its count after abort (Q100 (a), D201)', async () => {
+test('a writer keeps only the rows the host did not accept, counts what addRows sent, and keeps its count after abort (Q100 (a), D201)', async () => {
   const {host, fake} = await client(['xlsx.control']);
   const writer = await host.xlsx.createWriter('/sdcard/o.csv');
   const sends = () => fake.starts.filter(x => x.name === 'writer.addRows');
@@ -173,6 +177,49 @@ test('a writer puts back only the rows the host did not accept, counts what addR
   await assert.rejects(writer.addRow(['d']), error => error.code === 'SESSION_CLOSED');
   assert.equal(writer.rowCount, 1002);
   assert.equal(sends().length, 3, 'the aborted row never left');
+});
+
+test('calls the script did not await keep the order of rows and sheets around a failed send (Q104 (b))', async () => {
+  const {host, fake} = await client(['xlsx.control']);
+  const writer = await host.xlsx.createWriter('/sdcard/o.csv');
+  fake.failures.push({name: 'writer.addRows', error: {code: 'ERR_AUTOJS6_XLSX_IO_ERROR', message: 'disk full', acceptedRows: 300}});
+  const answers = [];
+  for (let i = 0; i < 1000; i++) answers.push(writer.addRow(['a', i]));
+  answers.push(writer.addRows([['a', 'x']]), writer.addSheet('B'));
+  for (let i = 0; i < 5; i++) answers.push(writer.addRow(['b', i]));
+  answers.push(writer.close());
+  const settled = await Promise.allSettled(answers);
+  assert.deepEqual(settled.flatMap((x, i) => x.status === 'rejected' ? [i + ':' + x.reason.code] : []), ['999:IO_ERROR']);
+  const names = fake.starts.map(x => x.name).filter(x => x.startsWith('writer.'));
+  assert.deepEqual(names, ['writer.addRows', 'writer.addRows', 'writer.addRows', 'writer.addSheet', 'writer.addRows', 'writer.close']);
+  const sends = fake.starts.filter(x => x.name === 'writer.addRows').map(x => x.input[1]);
+  assert.deepEqual(sends[1], Array.from({length: 700}, (_, i) => ['a', 300 + i]), 'the retry starts at the first row the host did not take');
+  assert.deepEqual(sends.slice(2), [[['a', 'x']], Array.from({length: 5}, (_, i) => ['b', i])]);
+  assert.equal(writer.rowCount, 1006);
+});
+
+test('a cancelled send answers once the host told the rows it took, the next call waits for it, and the retry repeats no row (Q104 (b))', async () => {
+  const {host, fake} = await client(['xlsx.control']);
+  const writer = await host.xlsx.createWriter('/sdcard/o.csv');
+  fake.holding.push('writer.addRows');
+  for (let i = 0; i < 999; i++) writer.addRow([i]);
+  const sending = writer.addRow([999]);
+  while (!fake.starts.some(x => x.name === 'writer.addRows')) await new Promise(resolve => setTimeout(resolve, 5));
+  const after = writer.addSheet('next');
+  assert.equal(sending.cancel(), true);
+  assert.equal(sending.cancel(), false);
+  for (let n = 0; n < 100 && !fake.cancelled.length; n++) await new Promise(resolve => setTimeout(resolve, 5));
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(fake.starts.map(x => x.name).filter(x => x.startsWith('writer.')), ['writer.addRows'], 'the next call waits for the answer');
+  const {client: owner, id} = fake.cancelled[0];
+  fake.send(owner, id, 'reject', {code: 'ERR_AUTOJS6_XLSX_CANCELLED', message: 'XLSX operation cancelled', acceptedRows: 400});
+  await assert.rejects(sending, error => error.code === 'CANCELLED' && error.message === 'XLSX operation cancelled' && !('acceptedRows' in error));
+  assert.equal(writer.rowCount, 1000);
+  assert.equal(await after, null);
+  const sends = fake.starts.filter(x => x.name === 'writer.addRows').map(x => x.input[1]);
+  assert.deepEqual(sends[1], Array.from({length: 600}, (_, i) => [400 + i]));
+  assert.deepEqual(fake.starts.map(x => x.name).filter(x => x.startsWith('writer.')), ['writer.addRows', 'writer.addRows', 'writer.addSheet']);
+  assert.equal(writer.rowCount, 1000);
 });
 
 test('a viewer session replays an early select and ends with its close event', async () => {
