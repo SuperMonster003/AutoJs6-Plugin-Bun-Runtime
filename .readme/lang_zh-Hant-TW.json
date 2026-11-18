@@ -116,6 +116,44 @@
   "text_link_bun": "Bun 官方網站",
   "text_link_bun_release": "固定 Bun release",
   "text_link_third_party_notices": "第三方聲明",
-  "p_instruction_backend": "本插件讓 AutoJs6 使用官方 Bun {{ bun_version }} 引擎執行 JavaScript 和 TypeScript: 在腳本第一行寫上 `\"bun\";`, 檔案就會交給隔離插件行程中的 Bun 執行 (實際命令為 `bun run --no-install <source>`), 輸出和執行結果即時傳回 AutoJs6. 每次只執行目前檔案的一份快照, 不會自動安裝 npm dependency.",
-  "p_instruction_more": "關於相容性, 權限, 安裝套件選擇和全部目前限制, 請查看[專案 README]({{ repo_url }})."
+  "instruction_p_what": "Bun Runtime 讓 AutoJs6 使用 Bun 1.4.0 引擎執行 JavaScript 與 TypeScript: 以 `\"bun\";` 開頭的檔案在本外掛的獨立行程中執行, TypeScript 無需編譯即可執行, `fetch` 等 Bun 內建 API 可以直接使用. 指令碼還可以透過宿主用戶端呼叫經過授權的 AutoJs6 能力.",
+  "instruction_h3_start": "開始使用",
+  "instruction_start_steps": [
+    "確認 AutoJs6 外掛中心裡本外掛已啟用.",
+    "在 JavaScript 或 TypeScript 檔案的第一行單獨寫上 `\"bun\";`, 然後在 AutoJs6 中照常執行該檔案.",
+    "指令碼需要使用 AutoJs6 的能力 (例如截圖, 檔案, 無障礙) 時, 在外掛中心開啟本外掛的設定, 在 \"Bun 能力橋\" 中開啟對應的開關."
+  ],
+  "instruction_h3_features": "主要功能",
+  "instruction_features": [
+    "**Bun 引擎**: 使用官方 Bun 1.4.0 Android 可執行檔, 支援現代 JavaScript, TypeScript 與 Bun 內建 API.",
+    "**AutoJs6 能力**: 透過宿主用戶端使用 toast, 影像與截圖, 螢幕錄影, 檔案與儲存, 無障礙, 剪貼簿等 AutoJs6 能力, 每項能力在 \"Bun 能力橋\" 中單獨授權.",
+    "**獨立行程**: 每個指令碼在本外掛的獨立行程中執行, 可以隨時停止, 逾時自動結束, 出錯不影響 AutoJs6."
+  ],
+  "instruction_h3_script": "在指令碼中使用",
+  "instruction_p_script": "第一行的 `\"bun\";` 表示由本外掛執行, TypeScript 檔案同樣適用:",
+  "instruction_p_script_host": "使用 AutoJs6 的能力時, 從環境變數給出的路徑載入宿主用戶端. 呼叫回傳 Promise, 對應能力須已在 \"Bun 能力橋\" 中開啟:",
+  "instruction_script_notes": [
+    "Bun 指令碼中沒有 AutoJs6 的全域函式 (例如 `click()`, `images`); 一律透過 `host` 呼叫, 可以先用 `host.hasCapability(name)` 檢查能力是否可用.",
+    "本外掛不會在裝置上安裝 npm 相依套件. 需要第三方函式庫時, 可以先在電腦上用 `bun build` 把指令碼與純 JavaScript 相依套件打包為單一檔案."
+  ],
+  "instruction_h3_requirements": "執行需求",
+  "instruction_requirements": [
+    "Android 13 或更高版本, AutoJs6 6.8.0 或更高版本; 支援 arm64-v8a 與 x86_64 裝置.",
+    "pdf, xlsx, camera 等能力需要 AutoJs6 6.8.1 或更高版本, 部分能力還需要安裝提供該功能的外掛.",
+    "截圖, 錄音, 無障礙等能力除 \"Bun 能力橋\" 的開關外, 還需要 Android 的相應授權.",
+    "Android 17 以上, 啟用本外掛前需要在 \"本機網路存取\" 提示中為本外掛允許鄰近裝置."
+  ],
+  "instruction_h3_faq": "常見問題",
+  "instruction_faq": [
+    {
+      "q": "指令碼中 `host` 的呼叫被拒絕的原因",
+      "a": "該能力在 \"Bun 能力橋\" 中沒有開啟, 或目前的 AutoJs6 版本不支援. 開啟後從下一次執行起生效."
+    },
+    {
+      "q": "能否匯入專案中的其他檔案",
+      "a": "可以. 指令碼位於帶有 `project.json` 或 `package.json` 的專案中時, 可以用相對路徑匯入專案內的檔案; 單獨的指令碼檔案只傳輸這一個檔案."
+    }
+  ],
+  "instruction_faq_errors": "執行出錯時的處理",
+  "instruction_p_more": "宿主用戶端的全部能力見 [AutoJs6 文件 > 執行環境 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis), 其他資訊見 [專案主頁]({{ repo_url }})."
 }

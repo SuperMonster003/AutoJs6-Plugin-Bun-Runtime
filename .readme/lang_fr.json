@@ -116,6 +116,44 @@
   "text_link_bun": "Site officiel de Bun",
   "text_link_bun_release": "Version Bun épinglée",
   "text_link_third_party_notices": "Mentions de tiers",
-  "p_instruction_backend": "Ce plugin permet à AutoJs6 d'exécuter JavaScript et TypeScript avec le moteur officiel Bun {{ bun_version }}: placez `\"bun\";` sur la première ligne d'un script, et le fichier est exécuté par Bun dans un processus isolé du plugin (la commande réelle est `bun run --no-install <source>`), la sortie et le résultat final étant retransmis à AutoJs6. Chaque exécution traite un instantané du fichier courant et n'installe jamais automatiquement de dépendances npm.",
-  "p_instruction_more": "Consultez le [README du projet]({{ repo_url }}) pour la compatibilité, les permissions, le choix du paquet et la liste complète des limites actuelles."
+  "instruction_p_what": "Bun Runtime permet à AutoJs6 d'exécuter du JavaScript et du TypeScript avec le moteur Bun 1.4.0: les fichiers qui commencent par `\"bun\";` s'exécutent dans le processus séparé de ce plugin, le TypeScript s'exécute sans compilation et les API intégrées de Bun comme `fetch` fonctionnent directement. Les scripts peuvent aussi appeler des capacités autorisées d'AutoJs6 via le client hôte.",
+  "instruction_h3_start": "Prise en main",
+  "instruction_start_steps": [
+    "Vérifiez que ce plugin est activé dans le Centre des plugins d'AutoJs6.",
+    "Écrivez `\"bun\";` seul sur la première ligne d'un fichier JavaScript ou TypeScript, puis exécutez le fichier dans AutoJs6 comme d'habitude.",
+    "Lorsqu'un script a besoin de capacités d'AutoJs6 (capture d'écran, fichiers ou accessibilité par exemple), ouvrez les paramètres de ce plugin dans le Centre des plugins et activez les commutateurs correspondants dans \"Pont de capacités Bun\"."
+  ],
+  "instruction_h3_features": "Fonctionnalités principales",
+  "instruction_features": [
+    "**Moteur Bun**: l'exécutable Android officiel de Bun 1.4.0, avec le JavaScript moderne, le TypeScript et les API intégrées de Bun.",
+    "**Capacités d'AutoJs6**: utilisez toast, les images et la capture d'écran, l'enregistrement de l'écran, les fichiers et le stockage, l'accessibilité, le presse-papiers et d'autres capacités d'AutoJs6 via le client hôte; chaque capacité est autorisée séparément dans \"Pont de capacités Bun\".",
+    "**Processus séparé**: chaque script s'exécute dans le processus propre à ce plugin, peut être arrêté à tout moment, se termine automatiquement à l'expiration du délai, et ses erreurs n'affectent pas AutoJs6."
+  ],
+  "instruction_h3_script": "Utilisation dans les scripts",
+  "instruction_p_script": "Le `\"bun\";` de la première ligne confie le fichier à ce plugin; il en va de même pour les fichiers TypeScript:",
+  "instruction_p_script_host": "Pour utiliser les capacités d'AutoJs6, chargez le client hôte depuis le chemin donné par la variable d'environnement. Les appels renvoient des Promise, et la capacité doit être activée dans \"Pont de capacités Bun\":",
+  "instruction_script_notes": [
+    "Les scripts Bun n'ont pas les fonctions globales d'AutoJs6 (comme `click()` ou `images`); passez toujours par `host`, et vérifiez au besoin une capacité avec `host.hasCapability(name)`.",
+    "Ce plugin n'installe pas de dépendances npm sur l'appareil. Pour des bibliothèques tierces, regroupez d'abord le script et ses dépendances en JavaScript pur en un seul fichier avec `bun build` sur un ordinateur."
+  ],
+  "instruction_h3_requirements": "Prérequis",
+  "instruction_requirements": [
+    "Android 13 ou version ultérieure et AutoJs6 6.8.0 ou version ultérieure; les appareils arm64-v8a et x86_64 sont pris en charge.",
+    "Les capacités telles que pdf, xlsx et camera nécessitent AutoJs6 6.8.1 ou version ultérieure, et certaines nécessitent aussi le plugin qui fournit la fonction.",
+    "La capture d'écran, l'enregistrement audio, l'accessibilité et les capacités similaires nécessitent aussi l'autorisation Android correspondante, en plus de leur commutateur dans \"Pont de capacités Bun\".",
+    "Sur Android 17 et versions ultérieures, autorisez les appareils à proximité pour ce plugin dans l'invite \"Accès au réseau local\" avant de l'activer."
+  ],
+  "instruction_h3_faq": "Questions fréquentes",
+  "instruction_faq": [
+    {
+      "q": "Raisons pour lesquelles un appel `host` est refusé dans un script",
+      "a": "La capacité n'est pas activée dans \"Pont de capacités Bun\", ou la version installée d'AutoJs6 ne la prend pas en charge. Une fois activée, elle s'applique à partir de l'exécution suivante."
+    },
+    {
+      "q": "Importation d'autres fichiers d'un projet",
+      "a": "C'est possible. Lorsque le script se trouve dans un projet avec `project.json` ou `package.json`, il peut importer les fichiers du projet par chemins relatifs; un fichier de script isolé est envoyé seul."
+    }
+  ],
+  "instruction_faq_errors": "Gestion des erreurs d'exécution",
+  "instruction_p_more": "Voir [Documentation AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis) pour toutes les capacités du client hôte, et la [page du projet]({{ repo_url }}) pour plus d'informations."
 }

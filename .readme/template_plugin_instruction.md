@@ -1,26 +1,49 @@
-{{ p_instruction_backend }}
+{{ instruction_p_what }}
 
-### {{ h3_usage }}
+### {{ instruction_h3_start }}
 
-{{ placeholder_usage_steps }}
+{{ placeholder_instruction_start_steps }}
 
-### {{ h3_quick_start }}
+### {{ instruction_h3_features }}
 
-```javascript
+{{ placeholder_instruction_features }}
+
+### {{ instruction_h3_script }}
+
+{{ instruction_p_script }}
+
+```js
 "bun";
 
-console.log(`Bun ${Bun.version}`);
-console.log(process.platform);
+console.log(`Bun ${Bun.version}`, process.platform);
+const hash = new Bun.CryptoHasher("sha256").update("AutoJs6").digest("hex");
+console.log(hash);
 ```
 
-{{ p_quick_start_result }}
+{{ instruction_p_script_host }}
 
-### {{ h3_limitations }}
+```js
+"bun";
 
-{{ placeholder_limitations }}
+const sdk = await import(process.env.AUTOJS6_HOST_CLIENT_MODULE);
+const host = await sdk.createHostClient();
 
-### {{ runtime_help_heading }}
+console.log(host.capabilities);
+await host.toast("Hello from Bun");
+```
 
-{{ placeholder_runtime_help }}
+{{ placeholder_instruction_script_notes }}
 
-{{ p_instruction_more }}
+### {{ instruction_h3_requirements }}
+
+{{ placeholder_instruction_requirements }}
+
+### {{ instruction_h3_faq }}
+
+{{ placeholder_instruction_faq }}
+
+**{{ instruction_faq_errors }}**
+
+{{ placeholder_instruction_runtime_help }}
+
+{{ instruction_p_more }}

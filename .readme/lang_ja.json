@@ -116,6 +116,44 @@
   "text_link_bun": "Bun 公式サイト",
   "text_link_bun_release": "固定 Bun release",
   "text_link_third_party_notices": "第三者通知",
-  "p_instruction_backend": "このプラグインは AutoJs6 が公式 Bun {{ bun_version }} エンジンで JavaScript と TypeScript を実行できるようにします. スクリプトの 1 行目に `\"bun\";` と書くと, そのファイルは隔離されたプラグインプロセス内の Bun で実行され (実際のコマンドは `bun run --no-install <source>`), 出力と実行結果はリアルタイムで AutoJs6 へ返ります. 各実行は現在のファイルの snapshot を 1 つだけ実行し, npm dependency を自動インストールしません.",
-  "p_instruction_more": "互換性, 権限, パッケージ選択, 現在の制限の全リストは[プロジェクト README]({{ repo_url }}) を参照してください."
+  "instruction_p_what": "Bun Runtime は AutoJs6 で Bun 1.4.0 エンジンを使って JavaScript と TypeScript を実行できるようにします. `\"bun\";` で始まるファイルは本プラグインの独立したプロセスで実行され, TypeScript はコンパイルなしで動き, `fetch` などの Bun 組み込み API をそのまま使えます. スクリプトはホストクライアントを通じて許可された AutoJs6 の機能も呼び出せます.",
+  "instruction_h3_start": "はじめに",
+  "instruction_start_steps": [
+    "AutoJs6 のプラグインセンターで本プラグインが有効になっていることを確認します.",
+    "JavaScript または TypeScript ファイルの 1 行目に `\"bun\";` だけを書き, AutoJs6 でいつも通りファイルを実行します.",
+    "スクリプトが AutoJs6 の機能 (例えばスクリーンショット, ファイル, ユーザー補助) を使う場合は, プラグインセンターで本プラグインの設定を開き, \"Bun 機能ブリッジ\" で該当するスイッチをオンにします."
+  ],
+  "instruction_h3_features": "主な機能",
+  "instruction_features": [
+    "**Bun エンジン**: 公式の Bun 1.4.0 Android 実行ファイルを使い, 最新の JavaScript, TypeScript, Bun の組み込み API に対応します.",
+    "**AutoJs6 の機能**: ホストクライアントを通じて toast, 画像とスクリーンショット, 画面録画, ファイルとストレージ, ユーザー補助, クリップボードなどの AutoJs6 の機能を使えます. 各機能は \"Bun 機能ブリッジ\" で個別に許可します.",
+    "**独立したプロセス**: 各スクリプトは本プラグイン自身のプロセスで実行され, いつでも停止でき, タイムアウトすると自動的に終了し, エラーは AutoJs6 に影響しません."
+  ],
+  "instruction_h3_script": "スクリプトでの使い方",
+  "instruction_p_script": "1 行目の `\"bun\";` で本プラグインが実行することを示します. TypeScript ファイルでも同じです:",
+  "instruction_p_script_host": "AutoJs6 の機能を使うときは, 環境変数が示すパスからホストクライアントを読み込みます. 呼び出しは Promise を返し, 該当する機能が \"Bun 機能ブリッジ\" でオンになっている必要があります:",
+  "instruction_script_notes": [
+    "Bun スクリプトには AutoJs6 のグローバル関数 (例えば `click()`, `images`) はありません. 常に `host` を通じて呼び出し, 必要に応じて `host.hasCapability(name)` で機能が使えるか確認します.",
+    "本プラグインはデバイス上で npm の依存関係をインストールしません. サードパーティのライブラリが必要な場合は, 先にパソコンで `bun build` を使ってスクリプトと純粋な JavaScript の依存関係を 1 つのファイルにまとめます."
+  ],
+  "instruction_h3_requirements": "動作要件",
+  "instruction_requirements": [
+    "Android 13 以降, AutoJs6 6.8.0 以降. arm64-v8a と x86_64 のデバイスに対応します.",
+    "pdf, xlsx, camera などの機能には AutoJs6 6.8.1 以降が必要で, 一部はその機能を提供するプラグインも必要です.",
+    "スクリーンショット, 録音, ユーザー補助などの機能には, \"Bun 機能ブリッジ\" のスイッチに加えて Android の該当する許可も必要です.",
+    "Android 17 以降では, 本プラグインを有効にする前に \"ローカルネットワークへのアクセス\" の案内で本プラグインに付近のデバイスを許可する必要があります."
+  ],
+  "instruction_h3_faq": "よくある質問",
+  "instruction_faq": [
+    {
+      "q": "スクリプトで `host` の呼び出しが拒否される理由",
+      "a": "その機能が \"Bun 機能ブリッジ\" でオンになっていないか, インストールされている AutoJs6 が対応していません. オンにすると次回の実行から適用されます."
+    },
+    {
+      "q": "プロジェクト内の他のファイルのインポート",
+      "a": "可能です. `project.json` または `package.json` のあるプロジェクト内のスクリプトは, 相対パスでプロジェクト内のファイルをインポートできます. 単独のスクリプトファイルはそのファイルだけが送られます."
+    }
+  ],
+  "instruction_faq_errors": "実行時エラーの対処",
+  "instruction_p_more": "ホストクライアントのすべての機能は [AutoJs6 ドキュメント > ランタイム API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis) を, その他の情報は [プロジェクトページ]({{ repo_url }}) を参照してください."
 }

@@ -1,34 +1,62 @@
-このプラグインは AutoJs6 が公式 Bun 1.4.0 エンジンで JavaScript と TypeScript を実行できるようにします. スクリプトの 1 行目に `"bun";` と書くと, そのファイルは隔離されたプラグインプロセス内の Bun で実行され (実際のコマンドは `bun run --no-install <source>`), 出力と実行結果はリアルタイムで AutoJs6 へ返ります. 各実行は現在のファイルの snapshot を 1 つだけ実行し, npm dependency を自動インストールしません.
+Bun Runtime は AutoJs6 で Bun 1.4.0 エンジンを使って JavaScript と TypeScript を実行できるようにします. `"bun";` で始まるファイルは本プラグインの独立したプロセスで実行され, TypeScript はコンパイルなしで動き, `fetch` などの Bun 組み込み API をそのまま使えます. スクリプトはホストクライアントを通じて許可された AutoJs6 の機能も呼び出せます.
 
-### インストールと使用方法
+### はじめに
 
-1. 環境を準備: Android 13 (API 33) 以降の端末に AutoJs6 build 5278 (6.8.0) 以降をインストールします.
-2. プラグインをインストール: [Releases](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime/releases) から端末に合う APK をダウンロードしてインストールします. 多くのスマートフォンとタブレットは `arm64-v8a`, emulator や x86_64 端末は `x86_64`, 不明な場合は `universal` (少し大きいが両対応) を選びます.
-3. プラグインを有効化: AutoJs6 の plugin center を開いて Bun Runtime を有効にします. インストール直後に停止中と表示される場合は, ホストに表示される `有効化` action を使用します.
-4. スクリプトを実行: JavaScript または TypeScript ファイルの 1 行目に `"bun";` を単独で書き (引用符とセミコロンを含む), あとは通常どおり AutoJs6 から実行します.
+1. AutoJs6 のプラグインセンターで本プラグインが有効になっていることを確認します.
+2. JavaScript または TypeScript ファイルの 1 行目に `"bun";` だけを書き, AutoJs6 でいつも通りファイルを実行します.
+3. スクリプトが AutoJs6 の機能 (例えばスクリーンショット, ファイル, ユーザー補助) を使う場合は, プラグインセンターで本プラグインの設定を開き, "Bun 機能ブリッジ" で該当するスイッチをオンにします.
 
-### クイックスタート
+### 主な機能
 
-```javascript
+- **Bun エンジン**: 公式の Bun 1.4.0 Android 実行ファイルを使い, 最新の JavaScript, TypeScript, Bun の組み込み API に対応します.
+- **AutoJs6 の機能**: ホストクライアントを通じて toast, 画像とスクリーンショット, 画面録画, ファイルとストレージ, ユーザー補助, クリップボードなどの AutoJs6 の機能を使えます. 各機能は "Bun 機能ブリッジ" で個別に許可します.
+- **独立したプロセス**: 各スクリプトは本プラグイン自身のプロセスで実行され, いつでも停止でき, タイムアウトすると自動的に終了し, エラーは AutoJs6 に影響しません.
+
+### スクリプトでの使い方
+
+1 行目の `"bun";` で本プラグインが実行することを示します. TypeScript ファイルでも同じです:
+
+```js
 "bun";
 
-console.log(`Bun ${Bun.version}`);
-console.log(process.platform);
+console.log(`Bun ${Bun.version}`, process.platform);
+const hash = new Bun.CryptoHasher("sha256").update("AutoJs6").digest("hex");
+console.log(hash);
 ```
 
-正常に動作していれば, 出力の 1 行目は `Bun 1.4.0`, 2 行目は `android` です.
+AutoJs6 の機能を使うときは, 環境変数が示すパスからホストクライアントを読み込みます. 呼び出しは Promise を返し, 該当する機能が "Bun 機能ブリッジ" でオンになっている必要があります:
 
-### 現在の制限
+```js
+"bun";
 
-- プロジェクトファイルにはワークスペースアーカイブを交渉するホストが必要です. 対応時は project.json/package.json 以下のスクリプトで相対インポートを使えます. それ以外は単一ソースのスナップショットのみ転送されます. 依存関係は自動インストールされません (--no-install).
-- Rhino のグローバルは注入されません. 文書化されたテキスト, 画像, 画面キャプチャ, UI/Compose, WebView, 自動化のホスト API は明示的な SDK から利用します. 未記載の API と任意の Java オブジェクトは対象外です.
-- Java bridge なし: Bun スクリプトは AutoJs6 プロセスの Java class や object に直接 access できません.
-- 完全な Bun toolchain は保証しません: `bunx`, 端末上での executable 生成, runtime C compilation, 任意の native addon は support 対象外です.
-- Security sandbox ではありません: Bun スクリプトはプラグインプロセス内で trusted code として動作し, プラグインに付与された permission を利用できます. 信頼できるスクリプトだけを実行してください.
+const sdk = await import(process.env.AUTOJS6_HOST_CLIENT_MODULE);
+const host = await sdk.createHostClient();
 
-### 実行エラーと対処方法
+console.log(host.capabilities);
+await host.toast("Hello from Bun");
+```
 
-メッセージはプラグインの Android 言語設定に従います. 低レベルの診断の詳細や Bun の出力は英語のままの場合があります.
+- Bun スクリプトには AutoJs6 のグローバル関数 (例えば `click()`, `images`) はありません. 常に `host` を通じて呼び出し, 必要に応じて `host.hasCapability(name)` で機能が使えるか確認します.
+- 本プラグインはデバイス上で npm の依存関係をインストールしません. サードパーティのライブラリが必要な場合は, 先にパソコンで `bun build` を使ってスクリプトと純粋な JavaScript の依存関係を 1 つのファイルにまとめます.
+
+### 動作要件
+
+- Android 13 以降, AutoJs6 6.8.0 以降. arm64-v8a と x86_64 のデバイスに対応します.
+- pdf, xlsx, camera などの機能には AutoJs6 6.8.1 以降が必要で, 一部はその機能を提供するプラグインも必要です.
+- スクリーンショット, 録音, ユーザー補助などの機能には, "Bun 機能ブリッジ" のスイッチに加えて Android の該当する許可も必要です.
+- Android 17 以降では, 本プラグインを有効にする前に "ローカルネットワークへのアクセス" の案内で本プラグインに付近のデバイスを許可する必要があります.
+
+### よくある質問
+
+**スクリプトで `host` の呼び出しが拒否される理由**
+
+その機能が "Bun 機能ブリッジ" でオンになっていないか, インストールされている AutoJs6 が対応していません. オンにすると次回の実行から適用されます.
+
+**プロジェクト内の他のファイルのインポート**
+
+可能です. `project.json` または `package.json` のあるプロジェクト内のスクリプトは, 相対パスでプロジェクト内のファイルをインポートできます. 単独のスクリプトファイルはそのファイルだけが送られます.
+
+**実行時エラーの対処**
 
 - Bun Runtime が起動または有効化されていない場合は, AutoJs6 のプラグインセンターでプラグインを承認して有効化し, ホストに起動操作が表示されていれば実行してください.
 - 公式プラグインには Android 13 (API 33) 以降が必要です. Android 9 から 12L では実行できません. マニフェストの要件を下げてもランタイムの互換性は得られません.
@@ -36,4 +64,4 @@ console.log(process.platform);
 - `OUTPUT_LIMIT`: Bun の出力が設定されたバイト数の上限を超えました. stdout と stderr の出力を減らして, スクリプトを再実行してください.
 - `RUNTIME_UNAVAILABLE`: Bun Runtime を利用できません. デバイスの互換性を確認し, ファイルが不足している場合はプラグインを再インストールしてください.
 
-互換性, 権限, パッケージ選択, 現在の制限の全リストは[プロジェクト README](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime) を参照してください.
+ホストクライアントのすべての機能は [AutoJs6 ドキュメント > ランタイム API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis) を, その他の情報は [プロジェクトページ](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime) を参照してください.

@@ -1,34 +1,62 @@
-本插件讓 AutoJs6 使用官方 Bun 1.4.0 引擎執行 JavaScript 和 TypeScript: 在腳本第一行寫上 `"bun";`, 檔案就會交給隔離插件程序中的 Bun 執行 (實際命令為 `bun run --no-install <source>`), 輸出和執行結果即時傳回 AutoJs6. 每次只執行目前檔案的一份快照, 不會自動安裝 npm dependency.
+Bun Runtime 讓 AutoJs6 使用 Bun 1.4.0 引擎運行 JavaScript 與 TypeScript: 以 `"bun";` 開頭的文件在本插件的獨立進程中執行, TypeScript 無需編譯即可運行, `fetch` 等 Bun 內建 API 可以直接使用. 腳本還可以通過宿主客戶端調用經過授權的 AutoJs6 能力.
 
-### 安裝和使用
+### 開始使用
 
-1. 準備環境: 在 Android 13 (API 33) 或更新版本系統上, 安裝 AutoJs6 build 5278 (6.8.0) 或更新版本.
-2. 安裝插件: 從 [Releases](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime/releases) 下載並安裝與裝置相符的 APK. 大部分手機和平板選擇 `arm64-v8a`, 模擬器或 x86_64 裝置選擇 `x86_64`, 不確定時選擇 `universal` (體積稍大, 兩類裝置均可用).
-3. 啟用插件: 開啟 AutoJs6 的插件中心並啟用 Bun Runtime. 如果新安裝的插件顯示為停止狀態, 點按宿主提供的 `啟動` 操作即可.
-4. 執行腳本: 在 JavaScript 或 TypeScript 檔案的第一行單獨寫上 `"bun";` (含引號和分號), 然後照常在 AutoJs6 中執行這個檔案.
+1. 確認 AutoJs6 插件中心裏本插件已啟用.
+2. 在 JavaScript 或 TypeScript 文件的第一行單獨寫上 `"bun";`, 然後在 AutoJs6 中照常運行該文件.
+3. 腳本需要使用 AutoJs6 的能力 (例如截圖, 文件, 無障礙) 時, 在插件中心打開本插件的設置, 在 "Bun 能力橋" 中開啟對應的開關.
 
-### 快速開始
+### 主要功能
 
-```javascript
+- **Bun 引擎**: 使用官方 Bun 1.4.0 Android 可執行文件, 支持現代 JavaScript, TypeScript 與 Bun 內建 API.
+- **AutoJs6 能力**: 通過宿主客戶端使用 toast, 圖像與截圖, 錄屏, 文件與存儲, 無障礙, 剪貼板等 AutoJs6 能力, 每項能力在 "Bun 能力橋" 中單獨授權.
+- **獨立進程**: 每個腳本在本插件的獨立進程中運行, 可以隨時停止, 超時自動結束, 出錯不影響 AutoJs6.
+
+### 在腳本中使用
+
+第一行的 `"bun";` 表示由本插件執行, TypeScript 文件同樣適用:
+
+```js
 "bun";
 
-console.log(`Bun ${Bun.version}`);
-console.log(process.platform);
+console.log(`Bun ${Bun.version}`, process.platform);
+const hash = new Bun.CryptoHasher("sha256").update("AutoJs6").digest("hex");
+console.log(hash);
 ```
 
-如果一切正常, 輸出第一行為 `Bun 1.4.0`, 第二行為 `android`.
+使用 AutoJs6 的能力時, 從環境變量給出的路徑加載宿主客戶端. 調用返回 Promise, 對應能力須已在 "Bun 能力橋" 中開啟:
 
-### 目前限制
+```js
+"bun";
 
-- 專案檔案需要宿主協商工作區歸檔: 此時 project.json/package.json 目錄內的腳本可以使用相對匯入, 否則僅傳輸單一原始碼快照. 不自動安裝依賴 (--no-install).
-- 不注入 Rhino 全域物件. 已記錄的文字, 圖像, 截圖/錄影, UI/Compose, WebView 和自動化宿主 API 透過顯式 SDK 使用. 未列出的 API 和任意 Java 物件仍不支援.
-- 沒有 Java bridge: Bun 腳本無法直接存取 AutoJs6 程序中的 Java class 或 object.
-- 不保證完整的 Bun toolchain: `bunx`, 裝置端產生 executable, runtime C compilation 和任意 native addon 均不在支援範圍內.
-- 不是 security sandbox: Bun 腳本以受信任程式碼身分在插件程序中執行, 可以使用授予插件的 permission, 請只執行你信任的腳本.
+const sdk = await import(process.env.AUTOJS6_HOST_CLIENT_MODULE);
+const host = await sdk.createHostClient();
 
-### 執行錯誤與疑難排解
+console.log(host.capabilities);
+await host.toast("Hello from Bun");
+```
 
-提示使用 Android 為外掛設定的語言. 底層診斷詳情和 Bun 輸出可能仍為英文.
+- Bun 腳本中沒有 AutoJs6 的全局函數 (例如 `click()`, `images`); 一律通過 `host` 調用, 可以先用 `host.hasCapability(name)` 檢查能力是否可用.
+- 本插件不會在設備上安裝 npm 依賴. 需要第三方庫時, 可以先在電腦上用 `bun build` 把腳本與純 JavaScript 依賴打包為單個文件.
+
+### 運行要求
+
+- Android 13 或更高版本, AutoJs6 6.8.0 或更高版本; 支持 arm64-v8a 與 x86_64 設備.
+- pdf, xlsx, camera 等能力需要 AutoJs6 6.8.1 或更高版本, 部分能力還需要安裝提供該功能的插件.
+- 截圖, 錄音, 無障礙等能力除 "Bun 能力橋" 的開關外, 還需要 Android 的相應授權.
+- Android 17 及以上, 啟用本插件前需要在 "本地網絡存取" 提示中為本插件允許附近的裝置.
+
+### 常見問題
+
+**腳本中 `host` 的調用被拒絕的原因**
+
+該能力在 "Bun 能力橋" 中沒有開啟, 或當前 AutoJs6 版本不支持. 開啟後從下一次運行起生效.
+
+**能否導入項目中的其他文件**
+
+可以. 腳本位於帶 `project.json` 或 `package.json` 的項目中時, 可以用相對路徑導入項目內的文件; 單獨的腳本文件只傳輸這一個文件.
+
+**運行出錯時的處理**
 
 - 如果 Bun Runtime 未啟動或未啟用, 請在 AutoJs6 的外掛中心授權並啟用外掛; 如果主程式顯示啟動操作, 請執行啟動.
 - 官方外掛需要 Android 13 (API 33) 或更新版本. Android 9 至 12L 無法執行; 降低資訊清單中的版本要求不會使執行環境相容.
@@ -36,4 +64,4 @@ console.log(process.platform);
 - `OUTPUT_LIMIT`: Bun 輸出超過設定的位元組上限. 請減少 stdout 和 stderr 輸出後重新執行指令碼.
 - `RUNTIME_UNAVAILABLE`: Bun Runtime 無法使用. 請檢查裝置相容性; 如外掛檔案不完整, 請重新安裝外掛.
 
-關於相容性, 權限, 安裝套件選擇和全部目前限制, 請查看[專案 README](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime).
+宿主客戶端的全部能力見 [AutoJs6 文檔 > 運行時 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis), 其他信息見 [項目主頁](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime).
