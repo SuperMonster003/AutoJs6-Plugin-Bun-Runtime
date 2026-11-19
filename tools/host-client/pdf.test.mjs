@@ -12,7 +12,7 @@ const NAMES = ['isAvailable', 'info', 'text', 'outline', 'search', 'render', 're
 const FIELD = {name: 'signal', type: 'text', value: 'on', defaultValue: null, label: null, readOnly: false, required: false, page: 1,
   rect: [10, 20, 110, 40], widgets: [{page: 1, rect: [10, 20, 110, 40]}], multiline: false, password: false, maxLength: null};
 function backend(grants) {
-  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(); let next = 0;
+  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), answers = {}; let next = 0;
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
   function pdf(method, args) {
     if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
@@ -54,6 +54,8 @@ function backend(grants) {
     } else if (name === 'view.state') send(client, id, 'resolve', {page: 2, pageCount: 2, closed: false});
     else if (name === 'view.close') send(client, id, 'resolve', null);
     else if (name === 'forms' || name === 'document.forms') send(client, id, 'resolve', [FIELD]);
+    // The host answers outline as { items, truncated } (RuntimePdfBridge.plain, Q280).
+    else if (name === 'outline' || name === 'document.outline') send(client, id, 'resolve', answers.outline);
     else if (name === 'compress') {
       send(client, id, 'progress', {percent: 90, stage: 'verifying', current: 1, total: 1});
       send(client, id, 'resolve', {path: '/sdcard/Scripts/c.pdf', pageCount: 3, sizeBytes: 900, warnings: [], sourceBytes: 4000,
@@ -67,7 +69,7 @@ function backend(grants) {
     } else send(client, id, 'resolve', null);
     return {id};
   }
-  return {starts, cancels, clients, held, send, async fetch(url, init) {
+  return {starts, cancels, clients, held, send, answers, async fetch(url, init) {
     const capability = url.split('/').at(-1);
     if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: grants,
       limits: {maxRequestBytes: 65536, maxResultBytes: 262144, maxCallsPerExecution: 1024, maxConcurrentCalls: 4, callTimeoutMillis: 10000}});
@@ -128,6 +130,33 @@ test('reads, renders and merges with progress; rejections and wrong argument cou
     && error.message === 'pdf.info only accepts a number of arguments in the range [1..2], got 0');
   await assert.rejects(host.pdf.text('/sdcard/a.pdf', {onProgress: 1}), error => error.code === 'INVALID_ARGUMENT');
   assert.equal(fake.clients.size, 1);
+});
+
+test('outline resolves the outline array with a hidden read-only truncated (Q270 (b), Q280), module and document', async () => {
+  const {host, fake} = await client(['pdf.control']);
+  const items = [{title: 'One', page: 1, level: 0, children: [{title: 'One.A', page: null, level: 1, children: []}]},
+    {title: 'Two', page: 9, level: 0, children: []}];
+  fake.answers.outline = {items, truncated: true};
+  const cut = await host.pdf.outline('/sdcard/a.pdf');
+  assert(Array.isArray(cut));
+  assert.deepEqual(cut, items);
+  assert.equal(cut.truncated, true);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(cut, 'truncated'), {value: true, writable: false, enumerable: false, configurable: true});
+  assert.deepEqual(Object.keys(cut), ['0', '1']);
+  assert.equal(JSON.stringify(cut), JSON.stringify(items));
+  assert.equal(cut.concat([]).truncated, undefined);
+  fake.answers.outline = {items, truncated: false};
+  const whole = await host.pdf.outlineAsync('/sdcard/a.pdf');
+  assert.deepEqual(whole, items);
+  assert.equal(whole.truncated, false);
+  const doc = await host.pdf.open('/sdcard/a.pdf');
+  fake.answers.outline = {items: [], truncated: false};
+  const none = await doc.outline();
+  assert.deepEqual(none, []);
+  assert.equal(none.truncated, false);
+  fake.answers.outline = {items, truncated: true};
+  assert.equal((await doc.outlineAsync()).truncated, true);
+  assert.deepEqual(fake.starts.filter(x => x.name.endsWith('outline')).map(x => x.name), ['outline', 'outline', 'document.outline', 'document.outline']);
 });
 
 test('a text with OCR needs ocr.control as well; the host refusal is PdfError NOT_GRANTED of pdf.control', async () => {
