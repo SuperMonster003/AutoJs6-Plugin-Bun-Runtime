@@ -201,6 +201,12 @@ const pdfDocument: RuntimePdf.PdfDocument = await host.pdf.open("/sdcard/a.pdf")
 const pdfSession: RuntimePdf.PdfViewSession = (await host.pdf.view("/sdcard/a.pdf")).on("close", event => event.reason);
 const pdfError: RuntimePdf.PdfError = new host.pdf.PdfError("bad", "INVALID_ARGUMENT");
 void [pdfText.sources, pdfShot.base64, pdfFile.path, pdfCancelled, pdfDocument.pageCount, pdfSession.page, pdfError.code];
+// Contract version 2 (3-Paper PDF 1.1.0, P6.10).
+const pdfFields: RuntimePdf.PdfFormField[] = await host.pdf.forms("/sdcard/a.pdf");
+const pdfFilled: RuntimePdf.FillFormResult = await host.pdf.fillForm("/sdcard/a.pdf", "b.pdf", { signal: "on", age: 3 }, { flatten: true });
+const pdfSmaller: RuntimePdf.CompressResult = await host.pdf.compress("/sdcard/a.pdf", { onProgress: p => p.stage });
+const pdfSearchable: RuntimePdf.SearchableResult = await pdfDocument.makeSearchableAsync("c.pdf");
+void [pdfFields.length, pdfFilled.filled, pdfSmaller.images.recompressed, pdfSearchable.ocrPages];
 // @ts-expect-error render takes a page
 host.pdf.render("/sdcard/a.pdf");
 await host.pdf.fromHtml("<p>x</p>", "x.pdf", { javaScript: false, signal: new AbortController().signal });

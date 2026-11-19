@@ -4,9 +4,13 @@ import {createHostClient, HOST_API_METHODS} from '../../app/src/main/assets/auto
 
 // host.pdf is the facade of Node's pdf module (tools/host-client/sync-pdf.mjs keeps them equal). Every call is an automation
 // task of pdf.control (start, then poll for the result) on one client of the host's pdf route: start answers an operation id
-// whose progress / resolve / reject / event come from poll. The host checks ocr.control for a text with ocr true or 'always'.
+// whose progress / resolve / reject / event come from poll. The host checks ocr.control for a text with ocr true or 'always'
+// and for makeSearchable (BunAutomationBridge.checkPdf over RuntimePdfBridge.capabilities, 3-Paper PDF P6.10).
+const VERSION_2 = ['forms', 'fillForm', 'watermark', 'stamp', 'addTextLayer', 'compress', 'setInfo', 'setOutline', 'makeSearchable'];
 const NAMES = ['isAvailable', 'info', 'text', 'outline', 'search', 'render', 'renderToFile', 'images', 'extractImages', 'merge', 'split',
-  'extract', 'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt', 'open', 'view'];
+  'extract', 'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt', ...VERSION_2, 'open', 'view'];
+const FIELD = {name: 'signal', type: 'text', value: 'on', defaultValue: null, label: null, readOnly: false, required: false, page: 1,
+  rect: [10, 20, 110, 40], widgets: [{page: 1, rect: [10, 20, 110, 40]}], multiline: false, password: false, maxLength: null};
 function backend(grants) {
   const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(); let next = 0;
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
@@ -49,7 +53,18 @@ function backend(grants) {
       send(client, id, 'resolve', null);
     } else if (name === 'view.state') send(client, id, 'resolve', {page: 2, pageCount: 2, closed: false});
     else if (name === 'view.close') send(client, id, 'resolve', null);
-    else send(client, id, 'resolve', null);
+    else if (name === 'forms' || name === 'document.forms') send(client, id, 'resolve', [FIELD]);
+    else if (name === 'compress') {
+      send(client, id, 'progress', {percent: 90, stage: 'verifying', current: 1, total: 1});
+      send(client, id, 'resolve', {path: '/sdcard/Scripts/c.pdf', pageCount: 3, sizeBytes: 900, warnings: [], sourceBytes: 4000,
+        images: {total: 5, recompressed: 3, skipped: 2}, objectStreams: true});
+    } else if (name === 'makeSearchable' || name === 'document.makeSearchable') {
+      send(client, id, 'progress', {percent: 50, stage: 'ocr', current: 1, total: 2});
+      send(client, id, 'resolve', {path: '/sdcard/Scripts/s.pdf', pageCount: 2, sizeBytes: 1, warnings: [], ocrPages: 2, layerPages: 2, skippedPages: 0, lines: 7});
+    } else if (name === 'watermark') {
+      // A plugin that negotiated contract version 1 (the host's PdfPeer.requireSupported).
+      send(client, id, 'reject', {code: 'UNSUPPORTED', message: 'Requires 3-Paper PDF 1.1.0 or later (the plugin negotiated contract version 1)'});
+    } else send(client, id, 'resolve', null);
     return {id};
   }
   return {starts, cancels, clients, held, send, async fetch(url, init) {
@@ -64,10 +79,11 @@ function backend(grants) {
     if (request.action === 'poll') { value = {done: true, value: transports.get(request.id)}; transports.delete(request.id); }
     else {
       assert.equal(request.action, 'start'); assert.equal(request.timeoutMs, 10000); assert.equal(request.module, undefined);
-      // BunAutomationBridge.checkPdf: OCR of a text also needs ocr.control.
+      // BunAutomationBridge.checkPdf: OCR of a text and makeSearchable also need ocr.control.
       const [, name, input] = request.method === 'start' ? request.args : [];
       const options = name === 'text' ? input?.[1] : name === 'document.text' ? input?.[1] : undefined;
-      if ((options?.ocr === true || options?.ocr === 'always') && !grants.includes('ocr.control'))
+      const searchable = name === 'makeSearchable' || name === 'document.makeSearchable';
+      if ((searchable || options?.ocr === true || options?.ocr === 'always') && !grants.includes('ocr.control'))
         return denied('Recognizing PDF pages with OCR requires the ocr.control grant');
       const id = 'transport-' + ++next; transports.set(id, pdf(request.method, request.args)); value = {id};
     }
@@ -80,7 +96,7 @@ test('host.pdf is the Node module over pdf.control, and a missing grant rejects 
   assert.deepEqual(HOST_API_METHODS['pdf.control'], ['open', 'start', 'poll', 'cancel', 'close']);
   const {host} = await client(['device.info']);
   assert.deepEqual(Object.keys(host.pdf), ['PdfError', ...NAMES.flatMap(name => [name, name + 'Async'])]);
-  assert.equal(Object.keys(host.pdf).length, 45);
+  assert.equal(Object.keys(host.pdf).length, 63);
   assert(Object.isFrozen(host.pdf));
   await assert.rejects(host.pdf.isAvailable(), error => error instanceof host.pdf.PdfError && error.code === 'NOT_GRANTED'
     && error.capability === 'pdf.control' && String(error).startsWith('PdfError [NOT_GRANTED]: '));
@@ -123,6 +139,56 @@ test('a text with OCR needs ocr.control as well; the host refusal is PdfError NO
   const granted = await client(['pdf.control', 'ocr.control']);
   assert.deepEqual((await granted.host.pdf.text('/sdcard/a.pdf', {ocr: true})).texts, ['a', 'b']);
   assert.deepEqual(fake.starts.map(x => x.name), ['text']);
+});
+
+test('contract version 2 (3-Paper PDF 1.1.0, P6.10): the nine methods under pdf.control, makeSearchable also needs ocr.control, fillForm values stay fields', async () => {
+  const {host, fake} = await client(['pdf.control']);
+  assert.deepEqual(await host.pdf.forms('/sdcard/a.pdf', {password: 'p'}), [FIELD]);
+  // The values of fillForm name form fields: signal and timeoutMs there are sent as fields, not taken as the call's options.
+  const values = {signal: 'on', timeoutMs: '30', age: 30, agree: true};
+  await host.pdf.fillForm('/sdcard/a.pdf', 'b.pdf', values, {flatten: true, signal: new AbortController().signal});
+  await host.pdf.fillFormAsync('/sdcard/a.pdf', values);
+  const seen = [];
+  const compressed = await host.pdf.compress('/sdcard/a.pdf', {preset: 'low', onProgress: progress => seen.push(progress.stage)});
+  assert.deepEqual([compressed.sourceBytes, compressed.images, compressed.objectStreams], [4000, {total: 5, recompressed: 3, skipped: 2}, true]);
+  await host.pdf.stamp('/sdcard/a.pdf', 'b.pdf', {pageNumbers: {format: '{page}', start: 5}});
+  await host.pdf.setOutline('/sdcard/a.pdf', [{title: 'One', page: 1, children: []}]);
+  await host.pdf.setInfo('/sdcard/a.pdf', {title: 'T', author: null});
+  await host.pdf.addTextLayer('/sdcard/a.pdf', 'b.pdf', [], {force: true});
+  await assert.rejects(host.pdf.makeSearchable('/sdcard/a.pdf', 's.pdf'), error => error instanceof host.pdf.PdfError && error.code === 'NOT_GRANTED'
+    && error.capability === 'pdf.control' && /ocr[.]control/.test(error.message));
+  await assert.rejects(host.pdf.watermark('/sdcard/a.pdf', {text: 'W'}), error => error instanceof host.pdf.PdfError && error.code === 'UNSUPPORTED'
+    && error.message.startsWith('Requires 3-Paper PDF 1.1.0 or later'));
+  const doc = await host.pdf.open('/sdcard/a.pdf');
+  assert.deepEqual(await doc.formsAsync(), [FIELD]);
+  await doc.fillForm(values);
+  await assert.rejects(doc.makeSearchable('d.pdf'), error => error.code === 'NOT_GRANTED');
+  assert.deepEqual(fake.starts.map(x => [x.name, x.input]), [
+    ['forms', ['/sdcard/a.pdf', {password: 'p'}]],
+    ['fillForm', ['/sdcard/a.pdf', 'b.pdf', values, {flatten: true}]],
+    ['fillForm', ['/sdcard/a.pdf', values]],
+    ['compress', ['/sdcard/a.pdf', {preset: 'low'}]],
+    ['stamp', ['/sdcard/a.pdf', 'b.pdf', {pageNumbers: {format: '{page}', start: 5}}]],
+    ['setOutline', ['/sdcard/a.pdf', [{title: 'One', page: 1, children: []}]]],
+    ['setInfo', ['/sdcard/a.pdf', {title: 'T', author: null}]],
+    ['addTextLayer', ['/sdcard/a.pdf', 'b.pdf', [], {force: true}]],
+    ['watermark', ['/sdcard/a.pdf', {text: 'W'}]],
+    ['open', ['/sdcard/a.pdf']],
+    ['document.forms', ['doc-1']],
+    ['document.fillForm', ['doc-1', values]],
+  ]);
+  assert.deepEqual(seen, ['verifying']);
+  await doc.close();
+
+  const granted = await client(['pdf.control', 'ocr.control']);
+  const searchable = await granted.host.pdf.makeSearchable('/sdcard/a.pdf', 's.pdf', {ocrDpi: 200, onProgress: progress => seen.push(progress.stage)});
+  assert.deepEqual([searchable.ocrPages, searchable.layerPages, searchable.skippedPages, searchable.lines], [2, 2, 0, 7]);
+  assert.deepEqual(seen, ['verifying', 'ocr']);
+  const opened = await granted.host.pdf.open('/sdcard/a.pdf');
+  assert.equal((await opened.makeSearchable('d.pdf', {force: true})).ocrPages, 2);
+  assert.deepEqual(granted.fake.starts.map(x => [x.name, x.input]), [['makeSearchable', ['/sdcard/a.pdf', 's.pdf', {ocrDpi: 200}]],
+    ['open', ['/sdcard/a.pdf']], ['document.makeSearchable', ['doc-1', 'd.pdf', {force: true}]]]);
+  await opened.close();
 });
 
 test('a running operation is cancelled through its Promise and the host operation', async () => {

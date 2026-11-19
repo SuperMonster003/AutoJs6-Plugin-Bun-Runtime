@@ -74,8 +74,9 @@ internal class BunHostBridgeDispatcher(
             // one frame per call while an analysis runs and recycles each frame when its callback returns (3-Prism Camera P1.5,
             // Q32 (a)); a bare recycle only frees a handle of this execution, so it is not charged either. The video / audio
             // client polls while a recording or a 3-Slate Studio task runs (3-Slate Studio P1.6), the pdf client while a
-            // 3-Paper PDF job runs or a viewer is open (3-Paper PDF P1.5), and the xlsx client while a 3-Tally Sheet job or a
-            // row stream runs or a viewer is open (3-Tally Sheet P1.4).
+            // 3-Paper PDF job runs or a viewer is open (3-Paper PDF P1.5; the contract version 2 methods of P6.10 are pdf.control
+            // calls too, and the host checks the extra ocr.control of makeSearchable), and the xlsx client while a 3-Tally Sheet
+            // job or a row stream runs or a viewer is open (3-Tally Sheet P1.4).
             if (capability !in STREAMING && !isRecycle(capability, requestJson) && attempted.incrementAndGet() > maxCalls) {
                 return error(429, capability, TOO_MANY_REQUESTS, "Call limit of $maxCalls per execution reached")
             }
