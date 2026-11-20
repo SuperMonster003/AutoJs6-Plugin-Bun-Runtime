@@ -26,7 +26,9 @@ update('app/src/main/assets/autojs6/host-client.mjs', 'FACADE', source.slice(a, 
 const types = read(resolve(node, 'docs/nodejs/types/autojs6-node/xlsx.d.ts'));
 const start = types.indexOf('  namespace xlsx {'), stop = types.indexOf(NL + '  const xlsx:', start);
 assert(start >= 0 && stop > start);
-const namespace = types.slice(start, stop).replace('  namespace xlsx', 'export namespace RuntimeXlsx') + NL;
+// A renderImage without an output answers the image handle of host-client.d.mts (3-Tally Sheet P11.2, D355).
+const namespace = types.slice(start, stop).replace('  namespace xlsx', 'export namespace RuntimeXlsx')
+  .replaceAll('AutoJs6Node.ImageHandle', 'ImageHandle') + NL;
 assert(!/AutoJs6Node[.]|[^A-Za-z_]xlsx[.][A-Z]/.test(namespace));
 update('app/src/main/assets/autojs6/host-client.d.mts', 'TYPES', namespace, 'export interface HostClient {');
 console.log('Node/Bun XLSX factory and types match');

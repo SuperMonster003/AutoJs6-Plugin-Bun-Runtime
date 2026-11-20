@@ -1,5 +1,5 @@
 import { createHostClient, type HostClient, type ScreenInfo, type RuntimeAxios, type RuntimeShell, type RuntimeUi, type RuntimeFloaty, type RuntimeWeb,
-  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose, type RuntimeVideo, type RuntimeAudio, type RuntimePdf, type RuntimeXlsx } from "../../app/src/main/assets/autojs6/host-client.mjs";
+  type RuntimeTerminal, type RuntimeConsole, type RuntimeCompose, type RuntimeVideo, type RuntimeAudio, type RuntimePdf, type RuntimeXlsx, type ImageHandle } from "../../app/src/main/assets/autojs6/host-client.mjs";
 
 const host: HostClient = await createHostClient();
 const traditional: string = await host.opencc("汉语", "s2t");
@@ -264,3 +264,18 @@ const xlsxError: RuntimeXlsx.XlsxError = new host.xlsx.XlsxError("bad", "INVALID
 void [xlsxRows, xlsxCancelled, xlsxCount, xlsxWriter.rowCount, xlsxWritten, xlsxSession.isClosed, xlsxError.code];
 // @ts-expect-error write takes rows
 host.xlsx.write("/sdcard/o.xlsx");
+// Contract version 2 (3-Tally Sheet P11.2): a render without an output resolves the image handle of the runtime (D355).
+const xlsxFilled: RuntimeXlsx.SheetResult = await host.xlsx.fill("/sdcard/t.xlsx", "/sdcard/o.xlsx", { name: "n" }, { missing: "keep", onProgress: p => p.percent });
+const xlsxRendered: RuntimeXlsx.RenderResult | RuntimeXlsx.PagedRenderResult = await host.xlsx.renderImageAsync("/sdcard/a.xlsx", "/sdcard/a.png", { pages: { maxRows: 40 } });
+const xlsxImage: ImageHandle = await host.xlsx.renderImage([["a", 1]], { scale: 2 });
+const xlsxSheetImage: ImageHandle = await xlsxSheet.renderImage({ range: "A1:B3", gridLines: false });
+const xlsxChart: RuntimeXlsx.ChartRef = await xlsxSheet.addChart({ type: "column", categories: "A2:A4", series: [{ values: "B2:B4", color: "#3366CC" }], legend: false });
+const xlsxCharts: RuntimeXlsx.ChartInfo[] = await xlsxSheet.chartsAsync();
+await xlsxSheet.updateChart(xlsxChart.index, { title: "T", axes: { y: { min: 0 } } });
+await xlsxSheet.removeChartAsync(1);
+const xlsxWriterChart: RuntimeXlsx.ChartRef = await xlsxWriter.addChart({ type: "line", series: [{ values: "A1:A9" }], smooth: true });
+void [xlsxFilled.path, xlsxRendered, xlsxImage.width, xlsxSheetImage.height, xlsxCharts[0]?.supported, xlsxWriterChart.name];
+// @ts-expect-error a chart needs its series
+xlsxSheet.addChart({ type: "pie" });
+// @ts-expect-error fill takes the data
+host.xlsx.fill("/sdcard/t.xlsx", "/sdcard/o.xlsx");

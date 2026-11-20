@@ -6,7 +6,10 @@ import {createHostClient, HOST_API_METHODS} from '../../app/src/main/assets/auto
 // task of xlsx.control (start, then poll for the result) on one client of the host's xlsx route: start answers an operation id
 // whose progress / rows / resolve / reject / event come from poll. xlsx.control answers every operation (3-Tally Sheet Q23 (a)).
 const MODULE = ['info', 'sheetNames', 'read', 'readAll', 'write', 'writeAll', 'append', 'convert', 'toCsv', 'merge', 'split', 'dedupe',
-  'recalc', 'encrypt', 'decrypt', 'sniff', 'open', 'create', 'createWriter', 'view'];
+  'recalc', 'encrypt', 'decrypt', 'sniff', 'open', 'create', 'createWriter', 'view', 'fill', 'renderImage'];
+// The image handle of a render without an output (3-Tally Sheet P11.2, D355). zh-CN: 不给输出的转图片回答的图片句柄.
+const HANDLE = {id: 'image-1', __autojs6ImageHandle: 'image-1', channels: 4, width: 120, height: 40};
+const CHART = {index: 1, name: 'Chart 1'};
 function backend(grants) {
   const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), stages = [], staged = new Map(); let next = 0, views = 0;
   // `failures`: {name, error} rejections the next start of that operation answers. zh-CN: 该操作下一次 start 回答的拒绝.
@@ -58,7 +61,18 @@ function backend(grants) {
     else if (name === 'sheet.eachRow') {
       for (let i = 0; i < 3; i++) send(client, id, 'rows', {rows: [[i], [{$d: i}]], startRow: i * 2 + 1});
       send(client, id, 'resolve', null);
-    } else if (name === 'createWriter') send(client, id, 'resolve', {id: 'writer-1', type: 'Writer', format: 'csv'});
+    } else if (name === 'fill') {
+      send(client, id, 'progress', {percent: 100, stage: 'fill'});
+      send(client, id, 'resolve', {path: '/sdcard/Scripts/o.xlsx', format: 'xlsx', sheets: [{name: 'S', rows: 3, cols: 2}], sizeBytes: 9, warnings: []});
+    } else if (name === 'renderImage' || name === 'sheet.renderImage') {
+      // The module takes (source, output?, options?), a Sheet (output?, options?) after its id: a string second is an output.
+      send(client, id, 'progress', {percent: 100, stage: 'render'});
+      send(client, id, 'resolve', typeof input[1] === 'string'
+        ? {path: input[1], format: 'png', range: 'A1:B3', width: 120, height: 40, sizeBytes: 7, warnings: []} : {...HANDLE});
+    } else if (name === 'sheet.addChart' || name === 'sheet.updateChart' || name === 'writer.addChart') send(client, id, 'resolve', CHART);
+    else if (name === 'sheet.charts') send(client, id, 'resolve', [{...CHART, type: 'column', threeD: false, title: null, anchor: 'D2:K16',
+      categories: null, series: [{name: null, values: 'S!$B$2:$B$4', x: null, size: null}], supported: true}]);
+    else if (name === 'createWriter') send(client, id, 'resolve', {id: 'writer-1', type: 'Writer', format: 'csv'});
     else if (name === 'writer.close') {
       send(client, id, 'progress', {percent: 100, stage: 'close'});
       send(client, id, 'resolve', {path: '/sdcard/Scripts/o.csv', rows: 3, sizeBytes: 6});
@@ -98,7 +112,7 @@ test('host.xlsx is the Node module over xlsx.control, and a missing grant reject
   assert.deepEqual(HOST_API_METHODS['xlsx.control'], ['open', 'stage', 'start', 'poll', 'cancel', 'close']);
   const {host} = await client(['device.info']);
   assert.deepEqual(Object.keys(host.xlsx), ['XlsxError', 'isAvailable', ...MODULE.flatMap(name => [name, name + 'Async'])]);
-  assert.equal(Object.keys(host.xlsx).length, 42);
+  assert.equal(Object.keys(host.xlsx).length, 46);
   assert(Object.isFrozen(host.xlsx));
   await assert.rejects(host.xlsx.isAvailable(), error => error instanceof host.xlsx.XlsxError && error.code === 'NOT_GRANTED'
     && error.capability === 'xlsx.control' && String(error).startsWith('XlsxError [NOT_GRANTED]: '));
@@ -335,4 +349,46 @@ test('a viewer session has the EventEmitter members of Rhino: prepend order, sti
   const selected = await new Promise(resolve => session.prependListener('select', resolve));
   assert.deepEqual(selected, {sheet: 'S', row: 1, col: 2, values: ['a']});
   await session.close({finish: true});
+});
+
+test('fill, renderImage, the chart members of a Sheet and Writer#addChart reach the host as Rhino calls them; a render without an output resolves a frozen image handle (3-Tally Sheet P11.2)', async () => {
+  const {host, fake} = await client(['xlsx.control']);
+  const seen = [];
+  const filled = await host.xlsx.fill('/sdcard/t.xlsx', '/sdcard/o.xlsx', {at: new Date(5), onProgress: p => seen.push(p.stage)});
+  assert.deepEqual(filled.sheets, [{name: 'S', rows: 3, cols: 2}]);
+  await host.xlsx.fillAsync('/sdcard/t.xlsx', '/sdcard/o.xlsx', {n: 1}, {missing: 'keep'});
+  const written = await host.xlsx.renderImage('/sdcard/a.xlsx', '/sdcard/a.png', {scale: 2, onProgress: p => seen.push(p.stage)});
+  assert.equal(written.path, '/sdcard/a.png');
+  assert(!Object.isFrozen(written));
+  const image = await host.xlsx.renderImageAsync([['a', 1]], {title: 'T'});
+  assert.deepEqual(image, HANDLE);
+  assert(Object.isFrozen(image));
+  assert.deepEqual(seen, ['fill', 'render']);
+  const book = await host.xlsx.open('/sdcard/a.xlsx'), sheet = await book.sheet('S');
+  for (const name of ['renderImage', 'addChart', 'charts', 'removeChart', 'updateChart'])
+    assert.equal(typeof sheet[name] + typeof sheet[name + 'Async'], 'functionfunction', name);
+  const spec = {type: 'column', categories: 'A2:A4', series: [{values: 'B2:B4'}]};
+  assert.deepEqual(await sheet.addChart(spec), CHART);
+  assert.equal((await sheet.chartsAsync())[0].index, 1);
+  assert.deepEqual(await sheet.updateChart(1, {title: 'T'}), CHART);
+  await sheet.removeChartAsync(1);
+  assert(Object.isFrozen(await sheet.renderImage({range: 'A1:B3'})));
+  await book.close();
+  const writer = await host.xlsx.createWriter('/sdcard/o.xlsx');
+  writer.addRow([1]); writer.addRow([2]);
+  assert.deepEqual(await writer.addChart(spec), CHART);
+  await writer.close();
+  assert.deepEqual(fake.starts.map(x => x.name), ['fill', 'fill', 'renderImage', 'renderImage', 'open', 'workbook.sheet', 'sheet.addChart',
+    'sheet.charts', 'sheet.updateChart', 'sheet.removeChart', 'sheet.renderImage', 'workbook.close', 'createWriter', 'writer.addRows',
+    'writer.addChart', 'writer.close']);
+  const input = name => fake.starts.filter(x => x.name === name).map(x => x.input);
+  // The data object as the last argument gives its onProgress, as in Rhino; dates leave as {$d}.
+  assert.deepEqual(input('fill'), [['/sdcard/t.xlsx', '/sdcard/o.xlsx', {at: {$d: 5}}], ['/sdcard/t.xlsx', '/sdcard/o.xlsx', {n: 1}, {missing: 'keep'}]]);
+  assert.deepEqual(input('renderImage'), [['/sdcard/a.xlsx', '/sdcard/a.png', {scale: 2}], [[['a', 1]], {title: 'T'}]]);
+  assert.deepEqual(input('sheet.removeChart')[0].slice(1), [1]);
+  assert.deepEqual(input('sheet.updateChart')[0].slice(1), [1, {title: 'T'}]);
+  assert.deepEqual(input('writer.addRows')[0].slice(1), [[[1], [2]]]);
+  assert.deepEqual(input('writer.addChart')[0].slice(1), [spec]);
+  await assert.rejects(host.xlsx.fill('/sdcard/t.xlsx', '/sdcard/o.xlsx'), error => error.code === 'INVALID_ARGUMENT'
+    && error.message === 'xlsx.fill needs at least 3 argument(s), got 2');
 });
