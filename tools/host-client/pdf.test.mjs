@@ -63,7 +63,9 @@ function backend(grants) {
     } else if (name === 'makeSearchable' || name === 'document.makeSearchable') {
       send(client, id, 'progress', {percent: 50, stage: 'ocr', current: 1, total: 2});
       send(client, id, 'resolve', {path: '/sdcard/Scripts/s.pdf', pageCount: 2, sizeBytes: 1, warnings: [], ocrPages: 2, layerPages: 2, skippedPages: 0, lines: 7});
-    } else if (name === 'watermark') {
+    // A written file with the code of each warning beside it (AutoJs6 PdfScriptValues, 3-Paper PDF Q264 (b) / Q302).
+    } else if (name === 'encrypt' || name === 'document.save') send(client, id, 'resolve', answers[name]);
+    else if (name === 'watermark') {
       // A plugin that negotiated contract version 1 (the host's PdfPeer.requireSupported).
       send(client, id, 'reject', {code: 'UNSUPPORTED', message: 'Requires 3-Paper PDF 1.1.0 or later (the plugin negotiated contract version 1)'});
     } else send(client, id, 'resolve', null);
@@ -220,6 +222,24 @@ test('contract version 2 (3-Paper PDF 1.1.0, P6.10): the nine methods under pdf.
   await opened.close();
 });
 
+test('write results carry the warningCodes of the host beside the warnings (Q264 (b), Q302); an older answer passes as it is', async () => {
+  const {host, fake} = await client(['pdf.control']);
+  fake.answers.encrypt = {path: '/sdcard/Scripts/e.pdf', pageCount: 2, sizeBytes: 10, warnings: ['random owner password', 'newer'],
+    warningCodes: ['OWNER_PASSWORD_RANDOM', null]};
+  const encrypted = await host.pdf.encrypt('/sdcard/a.pdf', {userPassword: 'u'});
+  assert.deepEqual(Object.keys(encrypted), ['path', 'pageCount', 'sizeBytes', 'warnings', 'warningCodes']);
+  assert.deepEqual([encrypted.warnings, encrypted.warningCodes], [['random owner password', 'newer'], ['OWNER_PASSWORD_RANDOM', null]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(encrypted)).warningCodes, ['OWNER_PASSWORD_RANDOM', null]);
+  // A code the documentation does not list (a later plugin) reaches the script as well.
+  fake.answers['document.save'] = {path: '/sdcard/Scripts/b.pdf', pageCount: 2, sizeBytes: 9, warnings: ['outline'], warningCodes: ['FUTURE_CODE']};
+  const doc = await host.pdf.open('/sdcard/a.pdf');
+  assert.deepEqual((await doc.save('b.pdf')).warningCodes, ['FUTURE_CODE']);
+  await doc.close();
+  // compress of this backend answers as a host before Q264 (b) does: no warningCodes, and the client adds none.
+  const older = await host.pdf.compress('/sdcard/a.pdf');
+  assert.deepEqual(older.warnings, []);
+  assert.equal(Object.hasOwn(older, 'warningCodes'), false);
+});
 test('a running operation is cancelled through its Promise and the host operation', async () => {
   const {host, fake} = await client(['pdf.control']);
   const pending = host.pdf.split('/sdcard/a.pdf', 1);
