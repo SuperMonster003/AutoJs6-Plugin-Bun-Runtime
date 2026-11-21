@@ -11,8 +11,8 @@ const NAMES = ['isAvailable', 'info', 'text', 'outline', 'search', 'render', 're
   'extract', 'delete', 'reorder', 'rotate', 'fromImages', 'fromText', 'fromHtml', 'encrypt', 'decrypt', ...VERSION_2, 'open', 'view'];
 const FIELD = {name: 'signal', type: 'text', value: 'on', defaultValue: null, label: null, readOnly: false, required: false, page: 1,
   rect: [10, 20, 110, 40], widgets: [{page: 1, rect: [10, 20, 110, 40]}], multiline: false, password: false, maxLength: null};
-function backend(grants) {
-  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), answers = {}; let next = 0;
+function backend(grants, uploadOffer = undefined) {
+  const transports = new Map(), clients = new Map(), starts = [], cancels = [], held = new Map(), answers = {}, urls = []; let next = 0;
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
   function pdf(method, args) {
     if (method === 'open') { const id = 'client-' + ++next; clients.set(id, []); return {id}; }
@@ -71,10 +71,12 @@ function backend(grants) {
     } else send(client, id, 'resolve', null);
     return {id};
   }
-  return {starts, cancels, clients, held, send, answers, async fetch(url, init) {
+  return {starts, cancels, clients, held, send, answers, urls, async fetch(url, init) {
     const capability = url.split('/').at(-1);
+    urls.push(url);
     if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: grants,
-      limits: {maxRequestBytes: 65536, maxResultBytes: 262144, maxCallsPerExecution: 1024, maxConcurrentCalls: 4, callTimeoutMillis: 10000}});
+      limits: {maxRequestBytes: 65536, maxResultBytes: 262144, maxCallsPerExecution: 1024, maxConcurrentCalls: 4, callTimeoutMillis: 10000},
+      ...(uploadOffer === undefined ? {} : {uploadOffer})});
     const denied = message => Response.json({ok: false, capability, error: {code: 'NOT_GRANTED', message}}, {status: 403});
     if (!grants.includes(capability)) return denied('Capability is not granted for this execution');
     assert.equal(capability, 'pdf.control');
@@ -344,4 +346,33 @@ test('a viewer replays early page events, follows goTo and closes with the overf
   assert.equal(await session.close(), session);
   assert.deepEqual(fake.starts.map(x => x.name), ['view', 'view.goTo', 'view.state']);
   assert.deepEqual(fake.starts[0].input, ['/sdcard/a.pdf', {page: 1}]);
+});
+
+test('start calls above the inline ceiling the host offers travel through the argument file channel (3-Paper PDF Q320 (c))', async () => {
+  const offer = {maxBytes: 4096 + 16384, operations: {'pdf.control': {start: {inlineMaxBytes: 1024, maxBytes: 4096}}}};
+  const outline = count => Array.from({length: count}, (_, n) => ({title: 'Chapter ' + n, page: 1, children: []}));
+  const argsBytes = (fake, index) => Buffer.byteLength(JSON.stringify(['client-1', 'setOutline', fake.starts[index].input]));
+  const fake = backend(['pdf.control'], JSON.stringify(offer));
+  const host = await createHostClient({socket: '/pdf.sock', fetch: fake.fetch});
+  const starts = () => fake.urls.filter((_, n) => n > 0 && !fake.urls[n].endsWith('/info'));
+  // Within the ceiling the call stays inline; above it only the start goes to upload/, its polls stay inline.
+  await host.pdf.setOutline('/sdcard/a.pdf', outline(2));
+  await host.pdf.setOutline('/sdcard/a.pdf', outline(40));
+  assert(argsBytes(fake, 0) <= 1024 && argsBytes(fake, 1) > 1024 && argsBytes(fake, 1) <= 4096);
+  const uploaded = starts().filter(url => url.includes('/upload/'));
+  assert.deepEqual(uploaded, ['http://autojs6/v1/upload/pdf.control']);
+  assert.deepEqual(fake.starts[1].input[1], outline(40));
+  // Above the channel's own limit the call fails before transport, naming the limit.
+  const before = fake.urls.length;
+  await assert.rejects(host.pdf.setOutline('/sdcard/a.pdf', outline(400)), error => error.code === 'PAYLOAD_TOO_LARGE'
+    && /are \d+ bytes, above the 4096-byte limit of the argument file channel/.test(error.message) && error.capability === 'pdf.control');
+  assert.equal(fake.urls.length, before);
+  // Without an offer, with a malformed one and for methods the offer does not list, every call stays inline.
+  for (const variant of [undefined, '{not json', JSON.stringify({operations: {'pdf.control': {start: {inlineMaxBytes: 10, maxBytes: 5}}}}),
+    JSON.stringify({operations: {'xlsx.control': {start: {inlineMaxBytes: 10, maxBytes: 4096}}}})]) {
+    const other = backend(['pdf.control'], variant);
+    const inline = await createHostClient({socket: '/pdf.sock', fetch: other.fetch});
+    await inline.pdf.setOutline('/sdcard/a.pdf', outline(40));
+    assert(!other.urls.some(url => url.includes('/upload/')), String(variant));
+  }
 });

@@ -3,9 +3,9 @@
   "artifacts": [
     {
       "file": "bun-runtime-api.aar",
-      "source": "AutoJs6/plugin-api/bun-runtime-api release AAR at host bcabd0452 (api-coverage Q170 (a): MAX_HOST_CAPABILITY_COUNT 128, LEGACY_MAX_HOST_CAPABILITY_COUNT 64 and the BunPluginCapabilityKeys.MAX_HOST_CAPABILITY_COUNT key); packaged runtime action and normal permission, unchanged AIDL transaction order",
-      "bytes": 22535,
-      "sha256": "e0df0340ad9476f5015ded3a041cc83bdbb66f91a153e6a39cd5c198c9c5a388"
+      "source": "AutoJs6/plugin-api/bun-runtime-api release AAR at host 0faab3363 (3-Paper PDF Q320 (c): HOST_CALL_UPLOAD_VERSION 1, MAX_HOST_CALL_UPLOAD_OFFER_BYTES 16 KiB, MAX_HOST_CALL_UPLOAD_BYTES 32 MiB and the hostCallUploadVersion, hostCallUploadJson, hostCallRequestPfd and hostCallRequestByteCount keys; api-coverage Q170 (a) MAX_HOST_CAPABILITY_COUNT 128 kept); packaged runtime action and normal permission, unchanged AIDL transaction order",
+      "bytes": 22660,
+      "sha256": "75d07d96272c08588027ac88e5bfc63eb420c442bb8f784557ebb15e5697b3aa"
     },
     {
       "file": "common-plugin-api.aar",

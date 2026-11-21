@@ -16,6 +16,10 @@ internal class BunHostCallException(val code: String, message: String) : Excepti
 /** Relays one call to the host and blocks until the result JSON arrives or the call fails. */
 internal fun interface BunHostBrokerInvoker {
     fun invoke(callId: String, capability: String, requestJson: String): String
+
+    /** Relays one call whose request document is the spooled [upload] (3-Paper PDF Q320 (c)). */
+    fun invokeUpload(callId: String, capability: String, upload: BunHostBridgeUpload): String =
+        throw BunHostCallException(BunRuntimeContract.HOST_CALL_ERROR_INVALID_REQUEST, "Uploaded calls are not supported")
 }
 
 /**
@@ -23,6 +27,10 @@ internal fun interface BunHostBrokerInvoker {
  * The dispatcher owns the grant check, the per-execution quotas (total and concurrent calls) and the error
  * mapping; it never interprets the JSON payloads beyond size, UTF-8 validity and the outermost object braces,
  * so a new host capability needs no plugin change. Free of android.os types for JVM unit tests.
+ *
+ * When the host offers the call upload channel ([uploadOffer], 3-Paper PDF Q320 (c)), `POST /v1/upload/<capability>`
+ * relays a request whose body the server spooled to a private file; the host reads it through a descriptor and checks
+ * the capability, method and size itself. The info document then carries the offer as `uploadOffer` (a JSON string).
  */
 internal class BunHostBridgeDispatcher(
     capabilities: List<String>,
@@ -31,6 +39,7 @@ internal class BunHostBridgeDispatcher(
     private val maxConcurrentCalls: Int = BunRuntimeContract.MAX_CONCURRENT_HOST_CALLS,
     private val maxRequestBytes: Int = BunRuntimeContract.MAX_HOST_CALL_REQUEST_BYTES,
     private val maxResultBytes: Int = BunRuntimeContract.MAX_HOST_CALL_RESULT_BYTES,
+    private val uploadOffer: String? = null,
 ) {
     private val capabilities = capabilities.toList()
     private val sequence = java.util.concurrent.atomic.AtomicLong(0)
@@ -46,6 +55,7 @@ internal class BunHostBridgeDispatcher(
             if (request.method != "GET") return error(405, null, INVALID_REQUEST, "Use GET for the bridge info")
             return BunHostBridgeReply(200, info())
         }
+        if (request.path.startsWith(UPLOAD_PREFIX)) return handleUpload(request)
         if (!request.path.startsWith(CALL_PREFIX)) return error(404, null, UNKNOWN_CAPABILITY, "Unknown bridge path")
         val capability = request.path.removePrefix(CALL_PREFIX)
         if (!BunExecutionRequestParser.isValidCapabilityId(capability)) {
@@ -60,6 +70,33 @@ internal class BunHostBridgeDispatcher(
         } catch (error: BunHostCallException) {
             return error(statusFor(error.code), capability, error.code, error.message ?: error.code)
         }
+        return relay(capability, requestJson) { callId -> invoker.invoke(callId, capability, requestJson) }
+    }
+
+    /** `POST /v1/upload/<capability>`: the same grant, quota and result rules as an inline call (3-Paper PDF Q320 (c)). */
+    private fun handleUpload(request: BunHostBridgeHttpRequest): BunHostBridgeReply {
+        val capability = request.path.removePrefix(UPLOAD_PREFIX)
+        if (!BunExecutionRequestParser.isValidCapabilityId(capability)) {
+            return error(400, null, INVALID_REQUEST, "Invalid capability ID")
+        }
+        if (request.method != "POST") return error(405, capability, INVALID_REQUEST, "Use POST to upload a call")
+        if (capability !in capabilities) {
+            return error(403, capability, NOT_GRANTED, "Capability is not granted for this execution")
+        }
+        val upload = request.upload
+        if (uploadOffer == null || upload == null) {
+            return error(400, capability, INVALID_REQUEST, "The host takes no uploaded calls in this execution")
+        }
+        try {
+            BunHostBridgeUploadSpool.checkRequestObject(upload)
+        } catch (error: BunHostCallException) {
+            return error(statusFor(error.code), capability, error.code, error.message ?: error.code)
+        }
+        return relay(capability, null) { callId -> invoker.invokeUpload(callId, capability, upload) }
+    }
+
+    /** Runs one relayed call within the concurrency and call budgets and wraps its result. */
+    private fun relay(capability: String, requestJson: String?, invoke: (String) -> String): BunHostBridgeReply {
         if (closed.get()) return error(503, capability, HOST_UNAVAILABLE, "Execution is finishing")
         if (!enterInFlight()) {
             return error(429, capability, TOO_MANY_REQUESTS, "At most $maxConcurrentCalls calls may be in flight")
@@ -77,11 +114,12 @@ internal class BunHostBridgeDispatcher(
             // 3-Paper PDF job runs or a viewer is open (3-Paper PDF P1.5; the contract version 2 methods of P6.10 are pdf.control
             // calls too, and the host checks the extra ocr.control of makeSearchable), and the xlsx client while a 3-Tally Sheet
             // job or a row stream runs or a viewer is open (3-Tally Sheet P1.4).
-            if (capability !in STREAMING && !isRecycle(capability, requestJson) && attempted.incrementAndGet() > maxCalls) {
+            val recycle = requestJson != null && isRecycle(capability, requestJson)
+            if (capability !in STREAMING && !recycle && attempted.incrementAndGet() > maxCalls) {
                 return error(429, capability, TOO_MANY_REQUESTS, "Call limit of $maxCalls per execution reached")
             }
             val resultJson = try {
-                invoker.invoke(callNumber.toString(), capability, requestJson)
+                invoke(callNumber.toString())
             } catch (error: BunHostCallException) {
                 return error(statusFor(error.code), capability, error.code, error.message ?: error.code)
             } catch (error: RuntimeException) {
@@ -144,12 +182,17 @@ internal class BunHostBridgeDispatcher(
         append(",\"maxCallsPerExecution\":").append(maxCalls)
         append(",\"maxConcurrentCalls\":").append(maxConcurrentCalls)
         append(",\"callTimeoutMillis\":").append(BunRuntimeContract.HOST_CALL_TIMEOUT_MILLIS)
-        append("}}")
+        append('}')
+        // The host's offer stays opaque here: the host client parses it and the host checks every uploaded call.
+        if (uploadOffer != null) append(",\"uploadOffer\":").append(BunHostInfoSnapshot.quote(uploadOffer))
+        append('}')
     }
 
     companion object {
         const val INFO_PATH = "/v1/info"
         const val CALL_PREFIX = "/v1/"
+        /** Calls whose request body travels as a private file (3-Paper PDF Q320 (c)); never a capability ID, which has a dot. */
+        const val UPLOAD_PREFIX = "/v1/upload/"
 
         private val STREAMING = setOf(
             "agent.control", "ai.control", "flow.control", "speech.control", "epub.control", "gallery.control", "camera.control", "mediastudio.control", "pdf.control",

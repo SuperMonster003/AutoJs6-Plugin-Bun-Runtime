@@ -3,12 +3,14 @@ package io.github.supermonster003.autojs6.plugin.bun.runtime
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import org.autojs.plugin.bun.runtime.api.BunRuntimeContract
 import org.autojs.plugin.bun.runtime.api.IBunHostCapabilityBroker
 import org.autojs.plugin.bun.runtime.api.IBunHostCapabilityCallback
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.io.IOException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -47,7 +49,33 @@ internal class BunHostBrokerClient(
         }
     }
 
-    override fun invoke(callId: String, capability: String, requestJson: String): String {
+    override fun invoke(callId: String, capability: String, requestJson: String): String =
+        relay(callId, capability) { putString(BunRuntimeContract.KEY_HOST_CALL_REQUEST_JSON, requestJson) }
+
+    /**
+     * 3-Paper PDF Q320 (c): the request document goes to the host as a read-only descriptor of the spooled file, which is
+     * unlinked as soon as the descriptor is open, so the open descriptors are the only way left to read it. The Binder
+     * transaction holds its own reference, so this copy is closed once the call is sent.
+     */
+    override fun invokeUpload(callId: String, capability: String, upload: BunHostBridgeUpload): String {
+        val descriptor = try {
+            ParcelFileDescriptor.open(upload.file, ParcelFileDescriptor.MODE_READ_ONLY)
+        } catch (error: IOException) {
+            throw BunHostCallException(BunRuntimeContract.HOST_CALL_ERROR_INTERNAL, "Uploaded request could not be opened")
+        } finally {
+            upload.file.delete()
+        }
+        return try {
+            relay(callId, capability, sent = { runCatching { descriptor.close() } }) {
+                putParcelable(BunRuntimeContract.KEY_HOST_CALL_REQUEST_PFD, descriptor)
+                putLong(BunRuntimeContract.KEY_HOST_CALL_REQUEST_BYTE_COUNT, upload.byteCount)
+            }
+        } finally {
+            runCatching { descriptor.close() }
+        }
+    }
+
+    private fun relay(callId: String, capability: String, sent: () -> Unit = {}, request: Bundle.() -> Unit): String {
         if (unavailable.get()) {
             throw BunHostCallException(BunRuntimeContract.HOST_CALL_ERROR_HOST_UNAVAILABLE, "Host capability broker is unavailable")
         }
@@ -61,7 +89,7 @@ internal class BunHostBrokerClient(
                     putString(BunRuntimeContract.KEY_EXECUTION_ID, executionId)
                     putString(BunRuntimeContract.KEY_HOST_CALL_ID, key)
                     putString(BunRuntimeContract.KEY_HOST_CAPABILITY, capability)
-                    putString(BunRuntimeContract.KEY_HOST_CALL_REQUEST_JSON, requestJson)
+                    request()
                 },
                 callback,
             )
@@ -69,6 +97,7 @@ internal class BunHostBrokerClient(
             pending.remove(key)
             throw BunHostCallException(BunRuntimeContract.HOST_CALL_ERROR_HOST_UNAVAILABLE, "Host capability broker is unreachable")
         }
+        sent()
         val result = try {
             future.get(timeoutMillis, TimeUnit.MILLISECONDS)
         } catch (error: TimeoutException) {

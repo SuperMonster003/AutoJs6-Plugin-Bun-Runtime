@@ -21836,6 +21836,37 @@ export async function createHostClient(options = {}) {
     return new Promise((resolve, reject) => { waiting.push({action, eventRead, resolve, reject}); scheduleNext(); });
   }
 
+  // 3-Paper PDF Q320 (c): the host's call upload channel, from the bridge info (null without it): capability -> method ->
+  // {inlineMaxBytes, maxBytes} of the UTF-8 JSON args of a start call.
+  let uploads = null;
+  function uploadPath(path, capability, payload, body) {
+    const limits = uploads && payload?.action === "start" && typeof payload.method === "string"
+      ? uploads[capability]?.[payload.method] : undefined;
+    // The args are part of the body, so a body within the inline ceiling needs no second measure.
+    if (!limits || Buffer.byteLength(body, "utf8") <= limits.inlineMaxBytes) return path;
+    const bytes = Buffer.byteLength(JSON.stringify(payload.args) ?? "", "utf8");
+    if (bytes <= limits.inlineMaxBytes) return path;
+    if (bytes > limits.maxBytes) {
+      throw new HostCallError("PAYLOAD_TOO_LARGE", `Host call arguments of ${capability} ${payload.method} are ${bytes} bytes, above the ${limits.maxBytes}-byte limit of the argument file channel`, capability);
+    }
+    return "upload/" + path;
+  }
+  function uploadOperations(text) {
+    let offer;
+    try { offer = typeof text === "string" ? JSON.parse(text) : null; } catch { return null; }
+    if (!isObject(offer) || !isObject(offer.operations)) return null;
+    const operations = Object.create(null);
+    for (const [capability, methods] of Object.entries(offer.operations)) {
+      if (!isObject(methods)) continue;
+      for (const [method, limits] of Object.entries(methods)) {
+        const inlineMaxBytes = limits?.inlineMaxBytes, maxBytes = limits?.maxBytes;
+        if (!Number.isSafeInteger(inlineMaxBytes) || !Number.isSafeInteger(maxBytes) || inlineMaxBytes <= 0 || maxBytes <= inlineMaxBytes) continue;
+        (operations[capability] ??= Object.create(null))[method] = Object.freeze({inlineMaxBytes, maxBytes});
+      }
+    }
+    return Object.keys(operations).length ? Object.freeze(operations) : null;
+  }
+
   async function request(path, capability, payload) {
     const init = { unix: socket };
     if (payload !== undefined) {
@@ -21848,6 +21879,8 @@ export async function createHostClient(options = {}) {
         }
         return value;
       });
+      // Arguments above the inline ceiling of an operation the host lists travel as a private file of the plugin.
+      path = uploadPath(path, capability, payload, init.body);
     }
     const eventRead = ['ui.layout','ui.compose','floaty.control'].includes(capability) &&
       (['viewEvents','drainEvents'].includes(payload?.method) || payload?.method === 'windowCommand' && payload.args?.[1] === 'drainEvents');
@@ -21884,6 +21917,7 @@ export async function createHostClient(options = {}) {
   const capabilities = Object.freeze([...info.capabilities]);
   const grants = new Set(capabilities);
   const limits = Object.freeze({ ...info.limits });
+  uploads = uploadOperations(info.uploadOffer);
 
   async function call(capability, payload = {}) {
     if (typeof capability !== "string" || !grants.has(capability)) {

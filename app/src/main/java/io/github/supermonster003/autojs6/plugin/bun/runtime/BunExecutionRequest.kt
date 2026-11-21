@@ -17,10 +17,14 @@ internal data class BunHostInfoRequest(
     val languageTag: String?,
 )
 
-/** Present only when the host offered the runtime capability bridge (M7, dynamic calls). */
+/**
+ * Present only when the host offered the runtime capability bridge (M7, dynamic calls). [uploadOffer] is the host's offer
+ * of the call upload channel (3-Paper PDF Q320 (c)), kept as the opaque JSON text the host client reads; null without it.
+ */
 internal data class BunHostBridgeRequest(
     val broker: IBinder,
     val capabilities: List<String>,
+    val uploadOffer: String? = null,
 )
 
 internal data class BunExecutionRequest(
@@ -126,6 +130,11 @@ internal object BunExecutionRequestParser {
                 version = request.getInt(BunRuntimeContract.KEY_HOST_CAPABILITY_BRIDGE_VERSION, -1),
                 broker = request.getBinder(BunRuntimeContract.KEY_HOST_CAPABILITY_BROKER),
                 capabilities = request.getStringArrayList(BunRuntimeContract.KEY_HOST_CAPABILITIES),
+            ).copy(
+                uploadOffer = parseHostCallUploadOffer(
+                    version = request.getInt(BunRuntimeContract.KEY_HOST_CALL_UPLOAD_VERSION, -1),
+                    offer = request.getString(BunRuntimeContract.KEY_HOST_CALL_UPLOAD_JSON),
+                ),
             )
         } else {
             null
@@ -186,6 +195,19 @@ internal object BunExecutionRequestParser {
         }
         require(ids.toSet().size == ids.size) { "Duplicate host capability ID" }
         return BunHostBridgeRequest(broker = broker, capabilities = ids)
+    }
+
+    /**
+     * The host's offer of the call upload channel (3-Paper PDF Q320 (c)), or null: absent keys (hosts without the
+     * channel), another version and an offer that is not a bounded JSON object text all keep every call inline instead
+     * of failing the run. The offer itself stays opaque; the host checks each uploaded call against it.
+     */
+    fun parseHostCallUploadOffer(version: Int, offer: String?): String? {
+        if (version != BunRuntimeContract.HOST_CALL_UPLOAD_VERSION || offer == null) return null
+        if (offer.toByteArray(Charsets.UTF_8).size > BunRuntimeContract.MAX_HOST_CALL_UPLOAD_OFFER_BYTES) return null
+        val trimmed = offer.trim()
+        if (!BunHostBridgeDispatcher.looksLikeObject(trimmed) || trimmed.any(Char::isISOControl)) return null
+        return trimmed
     }
 
     private fun advisoryHostInfoValue(value: String?, label: String): String? {

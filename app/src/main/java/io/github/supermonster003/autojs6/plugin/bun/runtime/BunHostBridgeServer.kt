@@ -37,6 +37,7 @@ internal class BunHostBridgeServer private constructor(
     private val listener: LocalSocket,
     private val dispatcher: BunHostBridgeDispatcher,
     private val client: BunHostBrokerClient?,
+    private val spool: BunHostBridgeUploadSpool?,
 ) {
     val path: String get() = socketFile.path
     val relayedCalls: Int get() = dispatcher.relayedCalls
@@ -93,7 +94,13 @@ internal class BunHostBridgeServer private constructor(
     private fun serve(connection: FileDescriptor) {
         try {
             val reply = try {
-                dispatcher.handle(BunHostBridgeHttp.readRequest(BufferedInputStream(FileInputStream(connection), READ_BUFFER_BYTES)))
+                val request = BunHostBridgeHttp.readRequest(BufferedInputStream(FileInputStream(connection), READ_BUFFER_BYTES), spool = spool)
+                try {
+                    dispatcher.handle(request)
+                } finally {
+                    // The broker client unlinks a relayed upload already; this covers the rejected ones.
+                    request.upload?.file?.delete()
+                }
             } catch (error: BunHostBridgeHttpException) {
                 BunHostBridgeDispatcher.error(error.status, null, error.code, error.message ?: error.code)
             }
@@ -148,6 +155,7 @@ internal class BunHostBridgeServer private constructor(
         runCatching { workers.awaitTermination(SHUTDOWN_JOIN_MILLIS, TimeUnit.MILLISECONDS) }
         if (!acceptThread.isAlive) closeServerSocket()
         socketFile.delete()
+        spool?.close()
         socketFile.parentFile?.delete()
     }
 
@@ -170,21 +178,40 @@ internal class BunHostBridgeServer private constructor(
         fun start(context: Context, bridge: BunHostBridgeRequest, hostUid: Int, executionId: String): BunHostBridgeServer {
             val client = BunHostBrokerClient(bridge.broker, hostUid, executionId)
             return try {
-                start(File(context.cacheDir, DIRECTORY_NAME), BunHostBridgeDispatcher(bridge.capabilities, client), client)
+                val dispatcher = BunHostBridgeDispatcher(bridge.capabilities, client, uploadOffer = bridge.uploadOffer)
+                start(File(context.cacheDir, DIRECTORY_NAME), dispatcher, client, bridge.uploadOffer != null, context.packageName)
             } catch (error: Throwable) {
                 client.close()
                 throw error
             }
         }
 
-        internal fun start(directory: File, dispatcher: BunHostBridgeDispatcher, client: BunHostBrokerClient?): BunHostBridgeServer {
+        internal fun start(
+            directory: File,
+            dispatcher: BunHostBridgeDispatcher,
+            client: BunHostBrokerClient?,
+            uploads: Boolean = false,
+            ownPackage: String? = null,
+        ): BunHostBridgeServer {
             directory.mkdirs()
             check(directory.isDirectory) { "Unable to create the bridge directory" }
+            var spool: BunHostBridgeUploadSpool? = null
             val socketFile = try {
                 Os.chmod(directory.path, OsConstants.S_IRWXU)
                 pruneStaleSockets(directory)
+                // 3-Paper PDF Q320 (c): uploads of killed plugin processes are removed here; live processes remove their own.
+                if (!ownPackage.isNullOrEmpty()) {
+                    BunHostBridgeUploadSpool.pruneStale(directory) { pid -> BunHostBridgeUploadSpool.processRunsPackage(pid, ownPackage) }
+                }
+                if (uploads) {
+                    val spoolDirectory = File(directory, BunHostBridgeUploadSpool.directoryName(Os.getpid(), randomHex(12)))
+                    check(spoolDirectory.mkdir()) { "Unable to create the upload directory" }
+                    spool = BunHostBridgeUploadSpool(spoolDirectory, BunRuntimeContract.MAX_HOST_CALL_UPLOAD_BYTES)
+                    Os.chmod(spoolDirectory.path, OsConstants.S_IRWXU)
+                }
                 File(directory, randomHex(12) + SOCKET_SUFFIX)
             } catch (error: ErrnoException) {
+                spool?.close()
                 throw IllegalStateException("Unable to prepare the bridge directory", error)
             }
             check(socketFile.path.toByteArray(Charsets.UTF_8).size <= MAX_SOCKET_PATH_BYTES) { "Bridge socket path is too long" }
@@ -196,9 +223,10 @@ internal class BunHostBridgeServer private constructor(
             } catch (error: Exception) {
                 runCatching { listener.close() }
                 socketFile.delete()
+                spool?.close()
                 throw IllegalStateException("Unable to open the bridge socket", error)
             }
-            return BunHostBridgeServer(socketFile, listener, dispatcher, client).apply { acceptThread.start() }
+            return BunHostBridgeServer(socketFile, listener, dispatcher, client, spool).apply { acceptThread.start() }
         }
 
         /** Sockets left behind by a killed plugin process; the current run never shares a name with them. */
