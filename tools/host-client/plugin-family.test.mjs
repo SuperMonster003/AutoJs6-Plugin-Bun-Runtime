@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createHostClient, HOST_API_METHODS} from '../../app/src/main/assets/autojs6/host-client.mjs';
 
 const CLIENT = ['open', 'start', 'poll', 'cancel', 'close'];
-function backend(grants) {
+// answer(name) replaces the answer of a start (a packaged application).
+function backend(grants, answer = () => null) {
   const jobs = new Map(), events = [], calls = []; let sequence = 0;
   return {calls, async fetch(url, init) {
     const capability = url.split('/').at(-1);
@@ -20,8 +21,8 @@ function backend(grants) {
       else if (request.method === 'poll') result = events.splice(0);
       else if (request.method === 'start') {
         const id = 'operation-' + ++sequence, name = request.args[1];
-        const payload = name === 'isAvailable' ? {type: 'resolve', value: true} : name === 'plan' ? {type: 'resolve', value: {id: 'plan', items: [{excluded: true}]}} :
-          name === 'apply' ? {type: 'resolve', value: {batchId: 'batch'}} : {type: 'reject', value: {code: 'INVALID_ARGUMENT', message: 'refused'}};
+        const payload = answer(name) ?? (name === 'isAvailable' ? {type: 'resolve', value: true} : name === 'plan' ? {type: 'resolve', value: {id: 'plan', items: [{excluded: true}]}} :
+          name === 'apply' ? {type: 'resolve', value: {batchId: 'batch'}} : {type: 'reject', value: {code: 'INVALID_ARGUMENT', message: 'refused'}});
         if (name === 'apply') events.push({id, data: Buffer.from(JSON.stringify({type: 'progress', value: [1, 1, {name: 'a'}]})).toString('base64'), last: true});
         events.push({id, data: Buffer.from(JSON.stringify(payload)).toString('base64'), last: true}); result = {id};
       } else assert.fail(request.method);
@@ -30,7 +31,7 @@ function backend(grants) {
     return Response.json({ok: true, capability, result: {value}});
   }};
 }
-const client = grants => { const fake = backend(grants); return createHostClient({socket: '/family.sock', fetch: fake.fetch}).then(host => ({host, fake})); };
+const client = (grants, answer) => { const fake = backend(grants, answer); return createHostClient({socket: '/family.sock', fetch: fake.fetch}).then(host => ({host, fake})); };
 
 test('the plugin family negotiates its independent grants', () => {
   assert.deepEqual(HOST_API_METHODS['gallery.control'], CLIENT);
@@ -72,9 +73,9 @@ test('each member is refused without its own grant', async () => {
 // ERR_AUTOJS6_GALLERY_PACKAGED_APP_UNAVAILABLE (BunAutomationBridge answers the poll with the failure), which the Bun wire
 // carries as HOST_UNAVAILABLE with the code in the message. isAvailable answers false there, as Rhino's placeholder does;
 // the rest rejects.
-const packagedApp = (code, message) => createHostClient({socket: '/family.sock', fetch: async (url, init) => {
+const packagedApp = (code, message, grant = 'gallery.control') => createHostClient({socket: '/family.sock', fetch: async (url, init) => {
   const capability = url.split('/').at(-1);
-  if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: ['gallery.control'], limits: {}});
+  if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: [grant], limits: {}});
   if (JSON.parse(init.body).action === 'start') return Response.json({ok: true, capability, result: {value: {id: 'task'}}});
   return Response.json({ok: false, capability, error: {code, message}}, {status: 503});
 }});
@@ -88,4 +89,30 @@ test('a packaged application answers host.gallery.isAvailable false and rejects 
   // Other failures of isAvailable still reject.
   const other = await packagedApp('INTERNAL', 'gallery failed');
   await assert.rejects(other.gallery.isAvailable(), {code: 'INTERNAL'});
+});
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D55, D65, Q222) has no batch rename plugin part: the host's batch_rename
+// client rejects isAvailable, plan, preview, apply, presets and importPresets with PACKAGED_APP_UNAVAILABLE and answers the
+// history members as AutoJs6 does with an empty journal (Q216). isAvailable answers false there, as Rhino's does.
+test('a packaged application answers host.files.batchRename.isAvailable false and rejects the plugin members', async () => {
+  const history = {history: [], deleteHistory: false, clearHistory: 0};
+  const {host} = await client(['batchrename.control'], name => name in history ? {type: 'resolve', value: history[name]}
+    : name === 'undo' ? {type: 'reject', value: {code: 'UNDO_UNAVAILABLE', message: 'no rename batch b is kept'}}
+    : {type: 'reject', value: {code: 'PACKAGED_APP_UNAVAILABLE', message: 'files.batchRename.' + name + ': only available in AutoJs6, not in packaged applications.'}});
+  const {batchRename} = host.files;
+  assert.equal(await batchRename.isAvailable(), false);
+  await assert.rejects(batchRename.plan(['/sdcard/a.txt'], {search: 'a'}), error => error instanceof batchRename.BatchRenameError
+    && error.code === 'PACKAGED_APP_UNAVAILABLE' && error.message === 'files.batchRename.plan: only available in AutoJs6, not in packaged applications.');
+  await assert.rejects(batchRename('/sdcard/a.txt', {search: 'a'}), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  await assert.rejects(batchRename.presetsAsync(), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  assert.deepEqual(await batchRename.history(), []);
+  assert.equal(await batchRename.deleteHistory('b'), false);
+  assert.equal(await batchRename.clearHistory(), 0);
+  await assert.rejects(batchRename.undoAsync('b'), {code: 'UNDO_UNAVAILABLE'});
+  // A failure of the call itself carries the code in the message over the Bun wire.
+  const wire = await packagedApp('HOST_UNAVAILABLE', 'PACKAGED_APP_UNAVAILABLE: files.batchRename: only available in AutoJs6, not in packaged applications.', 'batchrename.control');
+  assert.equal(await wire.files.batchRename.isAvailable(), false);
+  // Other failures of isAvailable still reject.
+  const other = await packagedApp('INTERNAL', 'batch rename failed', 'batchrename.control');
+  await assert.rejects(other.files.batchRename.isAvailable(), {code: 'INTERNAL'});
 });

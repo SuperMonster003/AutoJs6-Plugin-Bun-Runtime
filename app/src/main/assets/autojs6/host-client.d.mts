@@ -1004,6 +1004,11 @@ export namespace RuntimeFiles {
       presetsAsync(callOptions?: FilesBatchRename.CallOptions): Promise<FilesBatchRename.Preset[]>;
       importPresets(json: string | FilesBatchRename.PresetDocument, options?: FilesBatchRename.ImportPresetsOptions | null, callOptions?: FilesBatchRename.CallOptions): Promise<FilesBatchRename.ImportPresetsResult>;
       importPresetsAsync(json: string | FilesBatchRename.PresetDocument, options?: FilesBatchRename.ImportPresetsOptions | null, callOptions?: FilesBatchRename.CallOptions): Promise<FilesBatchRename.ImportPresetsResult>;
+      /**
+       * False in a packaged application (AutoJs6 6.8.1 or later): the call itself, plan, preview, apply, presets and
+       * importPresets reject with PACKAGED_APP_UNAVAILABLE there; nothing is journaled, so history answers [], deleteHistory
+       * false, clearHistory 0 and undo rejects with UNDO_UNAVAILABLE, after the same argument checks.
+       */
       isAvailable(callOptions?: FilesBatchRename.CallOptions): Promise<boolean>;
     }
 
@@ -1023,6 +1028,8 @@ export namespace RuntimeFiles {
             | 'PLAN_STALE'
             | 'IO_FAILED'
             | 'UNDO_UNAVAILABLE'
+            /** A packaged application (AutoJs6 6.8.1 or later): the Batch Rename plugin is only used by AutoJs6. */
+            | 'PACKAGED_APP_UNAVAILABLE'
             | 'INTERNAL';
 
         /** `name` is `'BatchRenameError'`; `toString()` yields `BatchRenameError [CODE]: message`; `message` is not enumerable. */
@@ -7994,13 +8001,17 @@ export namespace RuntimeCamera {
 export namespace RuntimeVideo {
     interface API {
         readonly MediaStudioError: MediaStudioErrorConstructor;
-        /** Whether the 3-Slate Studio plugin is installed, enabled and compatible. */
+        /**
+         * Whether the 3-Slate Studio plugin is installed, enabled and compatible. False in a packaged application (AutoJs6
+         * 6.8.1 or later), where version, tasks, the processing methods and subtitles reject with PACKAGED_APP_UNAVAILABLE and
+         * record still works.
+         */
         isAvailable(): Promise<boolean>;
         /** The plugin's version, contract version and the operations it runs. */
         version(): Promise<VersionInfo>;
         /** The tasks of this script (video and audio). */
         tasks(): Promise<TaskInfo[]>;
-        /** Cancels every unfinished task of this script and answers how many. */
+        /** Cancels every unfinished task of this script and answers how many; 0 in a packaged application. */
         cancelAll(): Promise<number>;
         /**
          * Starts a screen recording (by AutoJs6, no plugin needed) and answers its handle; one per script
@@ -8107,6 +8118,8 @@ export namespace RuntimeVideo {
             | 'TASK_NOT_FOUND'
             | 'LIBRARY_MISSING'
             | 'PERMISSION_DENIED'
+            /** A packaged application (AutoJs6 6.8.1 or later): processing is only available in AutoJs6. */
+            | 'PACKAGED_APP_UNAVAILABLE'
             | 'INTERNAL_ERROR';
 
         /** `name` is `'MediaStudioError'`; `toString()` yields `MediaStudioError [CODE, task N]: message`; `message` is not enumerable. */
@@ -8586,10 +8599,15 @@ export namespace RuntimeVideo {
 export namespace RuntimeAudio {
     interface API {
         readonly MediaStudioError: RuntimeVideo.MediaStudioErrorConstructor;
+        /**
+         * False in a packaged application (AutoJs6 6.8.1 or later), where version, tasks and the processing methods reject
+         * with PACKAGED_APP_UNAVAILABLE and record still works.
+         */
         isAvailable(): Promise<boolean>;
         version(): Promise<RuntimeVideo.VersionInfo>;
         /** The tasks of this script (video and audio). */
         tasks(): Promise<RuntimeVideo.TaskInfo[]>;
+        /** 0 in a packaged application. */
         cancelAll(): Promise<number>;
         /**
          * Starts a sound recording (by AutoJs6, no plugin needed) and answers its handle: `microphone` (default),

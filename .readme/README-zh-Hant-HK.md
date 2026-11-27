@@ -260,6 +260,7 @@ _2026/11/06_
 - `優化` host.video / host.audio 的 TypeScript 聲明 (由 Node.js 插件的聲明生成) 逐項對照 3-Slate Studio 的選項: 每個方法的選項, 返回值與時間線 (compose) 的欄位都有確切類型, 編輯器能提示並檢查; 插件不支援的寫法 (frames 的 webp 格式, frame / thumbnail 的 height, toGif 的 dither 字串) 不再出現在聲明中, flip 可取 both; host.video.record 不指定尺寸時按裝置的 H.264 編碼器能力取預設尺寸
 - `優化` host.images.getScreenCaptureOptions 的 TypeScript 聲明增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他腳本, 執行或網頁共用屏幕捕獲會話, 以及會話當前的參與者數
 - `優化` 在 AutoJs6 6.8.1 或以上生成的打包應用中, host.gallery, host.camera, host.terminal, host.installer, host.plugins.tools 與 host.yolo 不可用 (這些模組只在 AutoJs6 中提供), 行為與 AutoJs6 腳本一致: isAvailable 返回 false, terminal.state 返回 'unavailable', installer.status 返回 {available: false, reason}, installer.authorizer.available 與 plugins.tools.list / providers 返回空陣列, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應插件無關
+- `優化` 在 AutoJs6 6.8.1 或以上生成的打包應用中, host.video / host.audio 只能錄製, host.files.batchRename 只保留歷史成員 (加工與改名需要的插件只在 AutoJs6 中使用), 行為與 AutoJs6 腳本一致: video / audio 的 isAvailable 返回 false, cancelAll 返回 0, batchRename.isAvailable 返回 false, history 返回空陣列, deleteHistory 返回 false, clearHistory 返回 0, undo 以 UNDO_UNAVAILABLE 拒絕, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應插件無關
 
 #### v0.22.0
 

@@ -4,8 +4,9 @@ import {createHostClient, HOST_API_METHODS} from '../../app/src/main/assets/auto
 
 // host.video / host.audio are the facade of Node's video / audio modules (tools/host-client/sync-media-studio.mjs keeps them
 // equal). Every call is an automation task of mediastudio.control (start, then poll for the result) on one client of the
-// host's media_studio route: start answers an operation id whose progress / resolve / reject / event come from poll.
-function backend(grants) {
+// host's media_studio route: start answers an operation id whose progress / resolve / reject / event come from poll. A packaged
+// application (rejectOf) answers the calls it does not run with a reject.
+function backend(grants, rejectOf = () => null) {
   const transports = new Map(), clients = new Map(), starts = []; let next = 0;
   const send = (client, id, type, value) => clients.get(client)?.push({id, data: Buffer.from(JSON.stringify({type, value})).toString('base64'), last: true});
   function studio(method, args) {
@@ -19,7 +20,10 @@ function backend(grants) {
     assert.equal(method, 'start');
     const [client, name, input] = args, id = 'op-' + ++next;
     starts.push({name, input, id});
-    if (name === 'video.record') {
+    const rejected = rejectOf(name);
+    if (rejected) {
+      send(client, id, 'reject', rejected);
+    } else if (name === 'video.record') {
       send(client, id, 'resolve', {id: 'rec-1', path: '/sdcard/Movies/AutoJs6/a.mp4'});
     } else if (name === 'record.stop') {
       const info = {id: input[0], path: '/sdcard/Movies/AutoJs6/a.mp4', reason: 'script', durationMillis: 5000, sizeBytes: 1234};
@@ -53,7 +57,7 @@ function backend(grants) {
     return Response.json({ok: true, capability, result: {value}});
   }};
 }
-const client = grants => { const fake = backend(grants); return createHostClient({socket: '/media-studio.sock', fetch: fake.fetch}).then(host => ({host, fake})); };
+const client = (grants, rejectOf) => { const fake = backend(grants, rejectOf); return createHostClient({socket: '/media-studio.sock', fetch: fake.fetch}).then(host => ({host, fake})); };
 
 test('host.video / host.audio are the Node modules over mediastudio.control', async () => {
   assert.deepEqual(HOST_API_METHODS['mediastudio.control'], ['open', 'start', 'poll', 'cancel', 'close']);
@@ -99,4 +103,27 @@ test('a processing call reports progress to onProgress and settles its Promise; 
     && error.name === 'MediaStudioError' && error.code === 'PLUGIN_UNAVAILABLE' && String(error) === 'MediaStudioError [PLUGIN_UNAVAILABLE]: 3-Slate Studio is not installed');
   await assert.rejects(host.video.probe('/sdcard/missing.mp4'), error => error.code === 'IO_ERROR' && error.taskId === 11);
   await assert.rejects(host.video.trim('/sdcard/a.mp4', {start: 0n}), error => error.code === 'INVALID_OPTIONS');
+});
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D55, D65, Q221) has no processing part: the host rejects every call but
+// record with PACKAGED_APP_UNAVAILABLE. isAvailable answers false and cancelAll 0 there, as Rhino's do; the rest rejects.
+test('a packaged application answers isAvailable false and cancelAll 0, rejects the processing calls and still records', async () => {
+  const packaged = name => name.endsWith('.record') || name === 'record.stop' ? null
+    : {code: 'PACKAGED_APP_UNAVAILABLE', message: name + ': only available in AutoJs6, not in packaged applications.'};
+  const {host} = await client(['mediastudio.control'], packaged);
+  for (const module of [host.video, host.audio]) {
+    assert.equal(await module.isAvailable(), false);
+    assert.equal(await module.cancelAll(), 0);
+    await assert.rejects(module.version(), error => error instanceof module.MediaStudioError && error.code === 'PACKAGED_APP_UNAVAILABLE'
+      && error.message.endsWith('.version: only available in AutoJs6, not in packaged applications.'));
+    await assert.rejects(module.tasks(), {code: 'PACKAGED_APP_UNAVAILABLE'});
+    await assert.rejects(module.trim('/sdcard/a.mp4', {start: 0, end: 1000}), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  }
+  await assert.rejects(host.video.subtitles.parse('/sdcard/a.srt'), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  const recording = await host.video.record(null, {audio: 'none'});
+  assert.deepEqual([recording.id, (await recording.stop()).reason], ['rec-1', 'script']);
+  // The argument checks of isAvailable and cancelAll and other failures still reject.
+  const other = await client(['mediastudio.control'], name => ({code: name === 'audio.isAvailable' ? 'INVALID_OPTIONS' : 'INTERNAL_ERROR', message: 'late'}));
+  await assert.rejects(other.host.audio.isAvailable('x'), {code: 'INVALID_OPTIONS'});
+  await assert.rejects(other.host.video.cancelAll(), {code: 'INTERNAL_ERROR'});
 });
