@@ -89,3 +89,17 @@ test("console.build records the options and show applies them with console.contr
   assert.equal(configure.id, "console.control");
   assert.equal(configure.args[0].title, "logs");
 });
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D65) has no terminal module: every terminal.control task fails with
+// PACKAGED_APP_UNAVAILABLE. state and isAvailable answer "unavailable" and false there, as Rhino's placeholder does; the rest
+// rejects.
+test("a packaged application answers terminal.state \"unavailable\", isAvailable false and rejects the rest", async () => {
+  const { host } = await client(FAMILY, () => ({ done: true, error: { code: "PACKAGED_APP_UNAVAILABLE", message: "terminal is only available in AutoJs6" } }));
+  assert.equal(await host.terminal.state(), "unavailable");
+  assert.equal(await host.terminal.isAvailable(), false);
+  await assert.rejects(host.terminal.open(), error => error.name === "TerminalError" && error.code === "PACKAGED_APP_UNAVAILABLE");
+  await assert.rejects(host.terminal.sessions(), error => error.name === "TerminalError" && error.code === "PACKAGED_APP_UNAVAILABLE");
+  // Other failures still reject.
+  const { host: other } = await client(FAMILY, () => ({ done: true, error: { code: "TIMEOUT", message: "late" } }));
+  await assert.rejects(other.terminal.state(), { code: "TIMEOUT" });
+});

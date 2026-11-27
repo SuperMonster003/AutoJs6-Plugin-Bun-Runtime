@@ -259,6 +259,7 @@ _2026/11/06_
 - `تحسين` لا تحتسب الاستدعاءات التي تتحقق من التقدم والنتائج أثناء التسجيل والمعالجة ضمن حد 1024 استدعاء للمضيف في كل تنفيذ, فلا يتوقف التسجيل أو المعالجة الطويلة بسببها
 - `تحسين` تمت مطابقة تعريفات TypeScript لـ host.video / host.audio (المولدة من تعريفات إضافة Node.js) مع خيارات 3-Slate Studio بندا بندا: لخيارات كل طريقة ونتائجها ولحقول المخطط الزمني في compose أنواع دقيقة يستطيع المحرر اقتراحها والتحقق منها; وحذفت من التعريفات الصيغ التي لا تقبلها الإضافة (صيغة webp في frames, و height في frame / thumbnail, وسلسلة dither في toGif), وأصبح flip يقبل both; وعند عدم تحديد الحجم يأخذ host.video.record حجما افتراضيا يناسب مرمزات H.264 في الجهاز
 - `تحسين` يتضمن تعريف TypeScript لـ host.images.getScreenCaptureOptions الآن الخاصيتين shared و participants (يتطلب AutoJs6 6.8.1 أو أحدث), وهما تبينان ما إذا كان هذا التنفيذ يتشارك جلسة التقاط الشاشة مع سكربتات أو عمليات تنفيذ أو صفحات ويب أخرى وعدد المشاركين الحاليين في الجلسة
+- `تحسين` في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث لا تتوفر host.gallery و host.camera و host.terminal و host.installer و host.plugins.tools و host.yolo (فهذه الوحدات متاحة في AutoJs6 فقط), وتتصرف كما في سكربتات AutoJs6: تعيد isAvailable القيمة false, وتعيد terminal.state القيمة 'unavailable', وتعيد installer.status القيمة {available: false, reason}, وتعيد installer.authorizer.available و plugins.tools.list / providers مصفوفة فارغة, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا
 
 #### v0.22.0
 

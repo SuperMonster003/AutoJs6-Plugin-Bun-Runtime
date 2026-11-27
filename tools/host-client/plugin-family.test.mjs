@@ -67,3 +67,24 @@ test('each member is refused without its own grant', async () => {
   await assert.rejects(host.files.batchRename.isAvailable(), refused('batchrename.control'));
   await assert.rejects(host.colors.theme.get(), refused('theme.control'));
 });
+
+// A packaged application (AutoJs6 6.8.1, inrt-slim D65) has no gallery module: every gallery.control task fails with
+// ERR_AUTOJS6_GALLERY_PACKAGED_APP_UNAVAILABLE (BunAutomationBridge answers the poll with the failure). isAvailable answers
+// false there, as Rhino's placeholder does; the rest rejects.
+const packagedApp = code => createHostClient({socket: '/family.sock', fetch: async (url, init) => {
+  const capability = url.split('/').at(-1);
+  if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: ['gallery.control'], limits: {}});
+  if (JSON.parse(init.body).action === 'start') return Response.json({ok: true, capability, result: {value: {id: 'task'}}});
+  return Response.json({ok: false, capability, error: {code, message: 'gallery is only available in AutoJs6'}}, {status: 503});
+}});
+
+test('a packaged application answers host.gallery.isAvailable false and rejects the other members', async () => {
+  const host = await packagedApp('ERR_AUTOJS6_GALLERY_PACKAGED_APP_UNAVAILABLE');
+  assert.equal(await host.gallery.isAvailable(), false);
+  assert.equal(await host.gallery.isAvailableAsync(), false);
+  await assert.rejects(host.gallery.pick(), error => error instanceof host.gallery.GalleryError && error.code === 'PACKAGED_APP_UNAVAILABLE');
+  await assert.rejects(host.gallery.convert('a.png', {format: 'webp'}), {code: 'PACKAGED_APP_UNAVAILABLE'});
+  // Other failures of isAvailable still reject.
+  const other = await packagedApp('ERR_AUTOJS6_GALLERY_INTERNAL');
+  await assert.rejects(other.gallery.isAvailable(), {code: 'INTERNAL'});
+});

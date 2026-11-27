@@ -1935,6 +1935,12 @@ function createMediainfo(call) {
       // exec / waitFor wait on the host up to 10 minutes by default; those calls pass their own timeout.
       const terminalCall = (method, args, timeoutMs, id) => call("terminal", method, args, { permissions: ["terminal"], ...(timeoutMs ? { timeoutMs } : {}) })
         .catch(error => { throw terminalError(error, id); });
+      // A packaged application has no terminal module and answers every call with PACKAGED_APP_UNAVAILABLE (AutoJs6 6.8.1,
+      // inrt-slim D65): state and isAvailable answer "unavailable" and false there, as Rhino's placeholder does; the rest rejects.
+      const orPackagedApp = value => error => {
+        if (/(^|_)PACKAGED_APP_UNAVAILABLE$/.test(String(error?.code || ""))) return value;
+        throw error;
+      };
       const sessionId = value => value && typeof value === "object" ? String(value.id) : String(value);
       // A waitFor reads the output from its subscription on, and it and a following write are concurrent host calls. The host
       // answers waitForStart once the subscription runs; a write to the session goes after the waits started before it (Q227 (a)).
@@ -1978,8 +1984,8 @@ function createMediainfo(call) {
         close: settle(id => terminalCall("close", [sessionId(id)], 0, sessionId(id)).then(Boolean)),
         closeAll: () => terminalCall("closeAll", []).then(Number),
         show: settle(id => id === undefined || id === null ? terminalCall("show", []).then(done) : terminalCall("show", [sessionId(id)], 0, sessionId(id)).then(done)),
-        state: () => terminalCall("state", []).then(String),
-        isAvailable: () => terminalCall("isAvailable", []).then(Boolean),
+        state: () => terminalCall("state", []).then(String, orPackagedApp("unavailable")),
+        isAvailable: () => terminalCall("isAvailable", []).then(Boolean, orPackagedApp(false)),
         exec: settle((command, execOptions) => terminalCall("exec", execOptions === undefined ? [command] : [command, execOptions], execTimeout(execOptions))),
         env: () => terminalCall("env", [])
       };
@@ -19148,6 +19154,13 @@ function createSystemFamily(call, host, engineInfo, bridgeError) {
     const text = value => nullish(value) ? "" : String(value);
     const invalid = (fn, message) => Object.assign(new TypeError(fn + ": " + message), { code: "ERR_AUTOJS6_BRIDGE_INVALID_REQUEST" });
     const outOfRange = (fn, message) => Object.assign(new RangeError(fn + ": " + message), { code: "ERR_AUTOJS6_BRIDGE_INVALID_REQUEST" });
+    // A packaged application has no installer and no plugins.tools and answers every call with PACKAGED_APP_UNAVAILABLE
+    // (AutoJs6 6.8.1, inrt-slim D64 / D65): a status query answers Rhino's placeholder value there (a function of the error
+    // gives it); the other members reject.
+    const orPackagedApp = value => error => {
+      if (/(^|_)PACKAGED_APP_UNAVAILABLE$/.test(String(error?.code || ""))) return typeof value === "function" ? value(error) : value;
+      throw error;
+    };
     function invoke(module, method, args, permissions, options, timeoutMs = 30000) {
       const value = options && typeof options === "object" && !Array.isArray(options) ? options : {};
       return call(module, method, args, { timeoutMs: value.timeoutMs !== undefined ? value.timeoutMs : timeoutMs, signal: value.signal, permissions });
@@ -19348,6 +19361,8 @@ function createSystemFamily(call, host, engineInfo, bridgeError) {
       if (value && typeof value === "object") { for (const key of Object.keys(value)) freezeDeep(value[key]); Object.freeze(value); }
       return value;
     }
+    // In a packaged application the status is Rhino's placeholder { available: false, reason } (D64).
+    const installerStatus = () => installerCall("status", [], false).catch(orPackagedApp(error => ({ available: false, reason: text(error.message) })));
     const EventEmitter = host.EventEmitter;
     class InstallSession extends EventEmitter {
       constructor(id, state) {
@@ -19400,7 +19415,7 @@ function createSystemFamily(call, host, engineInfo, bridgeError) {
     }
     const installer = {
       InstallerError,
-      isAvailable: async options => await installerCall("isAvailable", [], false, options) === true,
+      isAvailable: async options => await installerCall("isAvailable", [], false, options).catch(orPackagedApp(false)) === true,
       isDefault: async options => await installerCall("isDefault", [], false, options) === true,
       users: async options => freezeDeep(await installerCall("users", [], false, options)),
       inspect: async (source, options) => freezeDeep(await installerCall("inspect", [source], false, options)),
@@ -19420,12 +19435,12 @@ function createSystemFamily(call, host, engineInfo, bridgeError) {
         requestAsync: (name, timeoutMs, options) => installer.authorizer.request(name, timeoutMs, options)
       }, {
         // Rhino's available getter: the names of the authorizers that can act now.
-        available: { get: () => installerCall("status", [], false).then(status => Object.freeze(Object.keys((status && status.authorizers) || {})
+        available: { get: () => installerStatus().then(status => Object.freeze(Object.keys((status && status.authorizers) || {})
           .filter(name => status.authorizers[name] && status.authorizers[name].available))), enumerable: true }
       }))
     };
     for (const name of ["users", "inspect", "install", "uninstall", "setDefault"]) installer[name + "Async"] = installer[name];
-    Object.defineProperty(installer, "status", { get: () => installerCall("status", [], false).then(freezeDeep), enumerable: true });
+    Object.defineProperty(installer, "status", { get: () => installerStatus().then(freezeDeep), enumerable: true });
     lazyExports(installer, ["status"]);
 
     // memory, settings, sysprops, power_manager
@@ -19645,8 +19660,8 @@ function createSystemFamily(call, host, engineInfo, bridgeError) {
         plugins.extendAll();
       },
       tools: Object.freeze({
-        list: async options => freezeDeep((await toolsCall("list", [], options) || {}).tools || []),
-        providers: async options => freezeDeep((await toolsCall("list", [], options) || {}).providers || []),
+        list: async options => freezeDeep((await toolsCall("list", [], options).catch(orPackagedApp(null)) || {}).tools || []),
+        providers: async options => freezeDeep((await toolsCall("list", [], options).catch(orPackagedApp(null)) || {}).providers || []),
         call: callTool,
         callAsync: callTool,
         cancel: async (invocationId, options) => await toolsCall("cancel", [String(invocationId)], options)
@@ -19971,6 +19986,12 @@ function __autojs6_bun_host_info() {
       };
       return {CodedError, failure};
     }
+    // A packaged application has none of these modules and answers every call with PACKAGED_APP_UNAVAILABLE (AutoJs6 6.8.1,
+    // inrt-slim D65): a status query answers its value there, as Rhino's placeholder does; the other members reject.
+    const orPackagedApp = value => error => {
+      if (/(^|_)PACKAGED_APP_UNAVAILABLE$/.test(String(error?.code || ""))) return value;
+      throw error;
+    };
     // One client per thread and module, opened on first use. run settles with the operation's outcome; a hooks.answered
     // operation (the viewer) stays registered for its events after it answered, until the hook's end is called.
     function operations(module, capability, noun, {CodedError, failure}, invalid) {
@@ -20180,7 +20201,7 @@ function __autojs6_bun_host_info() {
       ["view", 1, 2, ([paths, options], callOptions) => view("view", paths, options, callOptions)],
       ["edit", 1, 2, ([path, options], callOptions) => galleryRun("edit", [galleryPlain(path), galleryPlain(options)], callOptions)],
       ["convert", 1, 2, ([path, options], callOptions) => galleryRun("convert", [galleryPlain(path), galleryPlain(options)], callOptions)],
-      ["isAvailable", 0, 0, (_, callOptions) => galleryRun("isAvailable", [], callOptions)]
+      ["isAvailable", 0, 0, (_, callOptions) => galleryRun("isAvailable", [], callOptions).catch(orPackagedApp(false))]
     ]) {
       gallery[name] = galleryMember(name, min, max, work);
       gallery[name + "Async"] = galleryMember(name + "Async", min, max, name === "view" ?
@@ -20293,6 +20314,12 @@ function __autojs6_bun_host_info() {
       for (const key of ["capability", "missingCapabilities"]) if (value?.[key] !== undefined) error[key] = value[key];
       return error;
     }
+    // A packaged application has no camera module and answers every call with PACKAGED_APP_UNAVAILABLE (AutoJs6 6.8.1,
+    // inrt-slim D65): isAvailable answers false there, as Rhino's placeholder does; the other members reject.
+    const orPackagedApp = value => error => {
+      if (/(^|_)PACKAGED_APP_UNAVAILABLE$/.test(String(error?.code || ""))) return value;
+      throw error;
+    };
     const invalid = message => new CameraError(message, "INVALID_ARGUMENT", {reason: message});
     const closedError = label => new CameraError(label + ": the camera session is closed", "SESSION_CLOSED", {reason: "closed"});
     const raw = (method, args) => Promise.resolve().then(() =>
@@ -20544,7 +20571,7 @@ function __autojs6_bun_host_info() {
     }
     const api = {
       CameraError,
-      isAvailable: callOptions => start("isAvailable", [], callOptions),
+      isAvailable: callOptions => start("isAvailable", [], callOptions).catch(orPackagedApp(false)),
       capabilities: callOptions => start("capabilities", [], callOptions),
       list: callOptions => start("list", [], callOptions),
       requestPermission: callOptions => start("requestPermission", [], callOptions),

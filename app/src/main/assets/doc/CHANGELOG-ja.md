@@ -24,6 +24,7 @@
 * `改善` 録画や加工の間に進捗と結果を確認する呼び出しは, 1 回の実行あたり 1024 回のホスト呼び出し上限に数えられず, 長時間の録画や加工がそのために中断されない
 * `改善` host.video / host.audio の TypeScript 宣言 (Node.js プラグインの宣言から生成) を 3-Slate Studio のオプションと項目ごとに照合: 各メソッドのオプション, 戻り値, タイムライン (compose) のフィールドに正確な型が付き, エディターで補完とチェックができる; プラグインが受け付けない書き方 (frames の webp 形式, frame / thumbnail の height, toGif の dither 文字列) は宣言から削除し, flip に both を追加; host.video.record はサイズを指定しないとき端末の H.264 エンコーダーの能力に合わせた既定サイズを使う
 * `改善` host.images.getScreenCaptureOptions の TypeScript 宣言に shared と participants プロパティを追加 (AutoJs6 6.8.1 以降が必要), この実行が他のスクリプト, 実行, Web ページと画面キャプチャセッションを共有しているかどうかと, セッションの現在の参加者数を示す
+* `改善` AutoJs6 6.8.1 以降で生成したパッケージアプリでは host.gallery, host.camera, host.terminal, host.installer, host.plugins.tools, host.yolo を使用できず (これらのモジュールは AutoJs6 でのみ提供), AutoJs6 スクリプトと同じ動作になる: isAvailable は false, terminal.state は 'unavailable', installer.status は {available: false, reason}, installer.authorizer.available と plugins.tools.list / providers は空の配列を返し, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない
 
 # v0.22.0
 

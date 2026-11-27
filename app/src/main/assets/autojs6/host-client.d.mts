@@ -6978,7 +6978,10 @@ export namespace RuntimeYolo {
       readonly confidence: number;
       readonly bounds: RuntimeFlow.Bounds;
     }
-    /** Rhino's YoloDetector; failures carry Rhino's YOLO_* codes in error.code. */
+    /**
+     * Rhino's YoloDetector; failures carry Rhino's YOLO_* codes in error.code. In a packaged application (AutoJs6 6.8.1 or
+     * later) yolo.load rejects with code PACKAGED_APP_UNAVAILABLE: the yolo module is only available in AutoJs6.
+     */
     export interface YoloDetector {
       readonly id: string;
       readonly component: string;
@@ -7521,6 +7524,8 @@ export namespace RuntimePlugins {
       /**
        * Rhino's plugins.tools: the tools of installed tool-provider plugins, USER_GRANTED providers included as in Rhino
        * (grant plugintools.control).
+       * In a packaged application (AutoJs6 6.8.1 or later) list() and providers() answer [] and call rejects with code
+       * ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE.
        */
       readonly tools: PluginToolsModule;
     }
@@ -7543,6 +7548,7 @@ export namespace RuntimeGallery {
         editAsync(path: string, options?: EditOptions | null, callOptions?: CallOptions): Promise<string | null>;
         convert(path: string, options?: ConvertOptions | null, callOptions?: CallOptions): Promise<WrittenImage>;
         convertAsync(path: string, options?: ConvertOptions | null, callOptions?: CallOptions): Promise<WrittenImage>;
+        /** False in a packaged application (AutoJs6 6.8.1 or later), where the other members reject with PACKAGED_APP_UNAVAILABLE. */
         isAvailable(callOptions?: CallOptions): Promise<boolean>;
         isAvailableAsync(callOptions?: CallOptions): Promise<boolean>;
     }
@@ -7566,6 +7572,8 @@ export namespace RuntimeGallery {
             | 'CANCELLED'
             | 'TIMEOUT'
             | 'IO'
+            /** A packaged application (AutoJs6 6.8.1 or later): the gallery module is only available in AutoJs6. */
+            | 'PACKAGED_APP_UNAVAILABLE'
             | 'INTERNAL';
 
         /** `name` is `'GalleryError'`; `toString()` yields `GalleryError [CODE]: message`; `message` is not enumerable. */
@@ -7740,7 +7748,10 @@ export namespace RuntimeCamera {
 
     interface API {
         readonly CameraError: CameraErrorConstructor;
-        /** Whether the 3-Prism Camera plugin is installed, enabled and compatible. */
+        /**
+         * Whether the 3-Prism Camera plugin is installed, enabled and compatible. False in a packaged application
+         * (AutoJs6 6.8.1 or later), where the other members reject with PACKAGED_APP_UNAVAILABLE.
+         */
         isAvailable(callOptions?: CallOptions): Promise<boolean>;
         capabilities(callOptions?: CallOptions): Promise<Capabilities>;
         list(callOptions?: CallOptions): Promise<CameraInfo[]>;
@@ -7777,6 +7788,8 @@ export namespace RuntimeCamera {
             | 'SESSION_CLOSED'
             | 'TIMEOUT'
             | 'LIMIT_EXCEEDED'
+            /** A packaged application (AutoJs6 6.8.1 or later): the camera module is only available in AutoJs6. */
+            | 'PACKAGED_APP_UNAVAILABLE'
             | 'INTERNAL'
             /** callOptions.signal ended the call. */
             | 'CANCELLED';
