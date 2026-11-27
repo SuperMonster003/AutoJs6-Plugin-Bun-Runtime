@@ -133,21 +133,23 @@ test('an image grant changes nothing: frames are still recycled through camera.c
 });
 
 // A packaged application (AutoJs6 6.8.1, inrt-slim D65) has no camera module: every camera.control task fails with
-// ERR_AUTOJS6_CAMERA_PACKAGED_APP_UNAVAILABLE (BunAutomationBridge answers the poll with the failure). isAvailable answers
-// false there, as Rhino's placeholder does; the rest rejects.
-const unavailable = (grant, code) => createHostClient({socket: '/camera.sock', fetch: async (url, init) => {
+// ERR_AUTOJS6_CAMERA_PACKAGED_APP_UNAVAILABLE (BunAutomationBridge answers the poll with the failure), which the Bun wire
+// carries as HOST_UNAVAILABLE with the code in the message. isAvailable answers false there, as Rhino's placeholder does;
+// the rest rejects.
+const unavailable = (grant, code, message) => createHostClient({socket: '/camera.sock', fetch: async (url, init) => {
   const capability = url.split('/').at(-1);
   if (capability === 'info') return Response.json({ok: true, bridgeVersion: 1, capabilities: [grant], limits: {}});
   if (JSON.parse(init.body).action === 'start') return Response.json({ok: true, capability, result: {value: {id: 'task'}}});
-  return Response.json({ok: false, capability, error: {code, message: 'camera is only available in AutoJs6'}}, {status: 503});
+  return Response.json({ok: false, capability, error: {code, message}}, {status: 503});
 }});
 
 test('a packaged application answers host.camera.isAvailable false and rejects the other members', async () => {
-  const host = await unavailable('camera.control', 'ERR_AUTOJS6_CAMERA_PACKAGED_APP_UNAVAILABLE');
+  const host = await unavailable('camera.control', 'HOST_UNAVAILABLE', 'PACKAGED_APP_UNAVAILABLE: camera: only available in AutoJs6, not in packaged applications.');
   assert.equal(await host.camera.isAvailable(), false);
   for (const member of ['capabilities', 'list', 'requestPermission', 'capture', 'open'])
-    await assert.rejects(host.camera[member](), error => error instanceof host.camera.CameraError && error.code === 'PACKAGED_APP_UNAVAILABLE', member);
+    await assert.rejects(host.camera[member](), error => error instanceof host.camera.CameraError && error.code === 'PACKAGED_APP_UNAVAILABLE'
+      && error.message === 'camera: only available in AutoJs6, not in packaged applications.', member);
   // Other failures of isAvailable still reject.
-  const other = await unavailable('camera.control', 'ERR_AUTOJS6_CAMERA_INTERNAL');
-  await assert.rejects(other.camera.isAvailable(), {code: 'INTERNAL'});
+  const other = await unavailable('camera.control', 'HOST_UNAVAILABLE', 'Execution is finishing');
+  await assert.rejects(other.camera.isAvailable(), {code: 'HOST_UNAVAILABLE'});
 });

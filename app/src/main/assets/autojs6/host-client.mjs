@@ -21927,7 +21927,13 @@ export async function createHostClient(options = {}) {
       throw new HostCallError("INVALID_RESPONSE", "The AutoJs6 host bridge returned an invalid envelope", capability, response.status);
     }
     if (!response.ok || !reply.ok) {
-      throw new HostCallError(reply.error?.code ?? "INVALID_RESPONSE", reply.error?.message ?? "Host call failed", capability, response.status);
+      // A packaged application of AutoJs6 6.8.1 has no camera, gallery, terminal, yolo, installer or plugins.tools module;
+      // the Bun wire has a fixed set of codes, so the host carries that code in the message (`PACKAGED_APP_UNAVAILABLE:
+      // <member>: ...`), and it becomes the error's code here, as Node.js scripts get it (inrt-slim D65, P6.25).
+      const message = reply.error?.message ?? "Host call failed";
+      const packaged = /^PACKAGED_APP_UNAVAILABLE: ([\s\S]*)$/.exec(String(message));
+      if (packaged) throw new HostCallError("PACKAGED_APP_UNAVAILABLE", packaged[1], capability, response.status);
+      throw new HostCallError(reply.error?.code ?? "INVALID_RESPONSE", message, capability, response.status);
     }
     if (capability !== null && (reply.capability !== capability || !isObject(reply.result))) {
       throw new HostCallError("INVALID_RESPONSE", "The AutoJs6 host bridge returned a mismatched result", capability, response.status);

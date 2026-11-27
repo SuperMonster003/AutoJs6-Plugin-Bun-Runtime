@@ -344,6 +344,25 @@ test("preserves bridge failures, without retries or fabricated successful values
     && error.code === "HOST_UNAVAILABLE" && error.status === 503 && error.capability === "text.pinyin");
 });
 
+// The Bun wire has a fixed set of codes: a packaged application of AutoJs6 6.8.1 carries PACKAGED_APP_UNAVAILABLE in the
+// message, whatever wire code the host's bridge maps it to, and the client restores it as the code (inrt-slim D65, P6.25).
+test("restores PACKAGED_APP_UNAVAILABLE carried in the message of a bridge failure", async () => {
+  const failing = (code, message) => {
+    const fake = transport(['text.pinyin']);
+    const fetch = fake.fetch;
+    fake.fetch = async (url, init) => url.endsWith("/info") ? fetch(url, init) : Response.json({ ok: false, capability: "text.pinyin", error: { code, message } }, { status: 503 });
+    return client(fake);
+  };
+  for (const code of ["HOST_UNAVAILABLE", "INTERNAL"]) {
+    const host = await failing(code, "PACKAGED_APP_UNAVAILABLE: yolo.load: only available in AutoJs6, not in packaged applications.");
+    await assert.rejects(host.pinyin.simple("北京"), error => error instanceof HostCallError && error.code === "PACKAGED_APP_UNAVAILABLE"
+      && error.message === "yolo.load: only available in AutoJs6, not in packaged applications." && error.status === 503 && error.capability === "text.pinyin", code);
+  }
+  // Only the prefix at the start counts.
+  const other = await failing("INTERNAL", "Failed: PACKAGED_APP_UNAVAILABLE: x");
+  await assert.rejects(other.pinyin.simple("北京"), { code: "INTERNAL", message: "Failed: PACKAGED_APP_UNAVAILABLE: x" });
+});
+
 test("rejects absent bridges, unsupported negotiations and malformed responses", async () => {
   await assert.rejects(createHostClient({ socket: "" }), { code: "HOST_UNAVAILABLE" });
   await assert.rejects(createHostClient({ socket: "s", fetch: async () => Response.json({ ok: true, bridgeVersion: 2, capabilities, limits }) }), { code: "UNSUPPORTED_BRIDGE" });

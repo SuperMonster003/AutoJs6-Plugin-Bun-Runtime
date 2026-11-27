@@ -201,8 +201,8 @@ test("exit in a Worker asks the host to stop the execution with the error, then 
 
 // A packaged application (AutoJs6 6.8.1, inrt-slim D64 / D65) has no installer and no plugins.tools: the host answers every
 // installer route with the InstallerError fields of PACKAGED_APP_UNAVAILABLE and fails every plugins.tools task with
-// ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE (BunAutomationBridge answers the poll with the failure). The status
-// queries answer Rhino's placeholder values there.
+// ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE (BunAutomationBridge answers the poll with the failure), which the Bun
+// wire carries as HOST_UNAVAILABLE with the code in the message. The status queries answer Rhino's placeholder values there.
 test("a packaged application answers the installer and plugins.tools status queries as Rhino placeholders do", async () => {
   const packagedApp = (installerCode, toolsCode) => client({fetch: async (url, init) => {
     const id = url.split("/").at(-1);
@@ -210,22 +210,22 @@ test("a packaged application answers the installer and plugins.tools status quer
     const body = JSON.parse(init.body);
     if (body.action === "start") return Response.json({ok: true, capability: id, result: {value: {id: id + ":" + body.method}}});
     const method = body.id.split(":")[1];
-    if (id === "plugintools.control") return Response.json({ok: false, capability: id, error: {code: toolsCode, message: "plugins.tools." + method + " is only available in AutoJs6"}}, {status: 503});
+    if (id === "plugintools.control") return Response.json({ok: false, capability: id, error: {code: toolsCode[0], message: toolsCode[1] + "plugins.tools." + method + " is only available in AutoJs6"}}, {status: 503});
     const value = {done: true, value: {error: {code: installerCode, message: "installer." + method + " is only available in AutoJs6", retryable: false, status: null,
         systemMessage: null, packageName: null, authorizer: null}}};
     return Response.json({ok: true, capability: id, result: {value}});
   }});
-  const host = await packagedApp("PACKAGED_APP_UNAVAILABLE", "ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE");
+  const host = await packagedApp("PACKAGED_APP_UNAVAILABLE", ["HOST_UNAVAILABLE", "PACKAGED_APP_UNAVAILABLE: "]);
   assert.equal(await host.installer.isAvailable(), false);
   assert.deepEqual({...await host.installer.status}, {available: false, reason: "installer.status is only available in AutoJs6"});
   assert.deepEqual([...await host.installer.authorizer.available], []);
   await assert.rejects(host.installer.install("a.apk"), error => error instanceof host.installer.InstallerError && error.code === "PACKAGED_APP_UNAVAILABLE");
   assert.deepEqual([...await host.plugins.tools.list()], []);
   assert.deepEqual([...await host.plugins.tools.providers()], []);
-  await assert.rejects(host.plugins.tools.call("a", {}), {code: "ERR_AUTOJS6_PLUGIN_TOOLS_PACKAGED_APP_UNAVAILABLE"});
+  await assert.rejects(host.plugins.tools.call("a", {}), {code: "PACKAGED_APP_UNAVAILABLE", message: "plugins.tools.invoke is only available in AutoJs6"});
   // Other failures of the status queries still reject.
-  const other = await packagedApp("IO", "ERR_AUTOJS6_PLUGIN_TOOLS_INTERNAL");
+  const other = await packagedApp("IO", ["INTERNAL", ""]);
   await assert.rejects(Promise.resolve(other.installer.status), {code: "IO"});
   await assert.rejects(other.installer.isAvailable(), {code: "IO"});
-  await assert.rejects(other.plugins.tools.list(), {code: "ERR_AUTOJS6_PLUGIN_TOOLS_INTERNAL"});
+  await assert.rejects(other.plugins.tools.list(), {code: "INTERNAL"});
 });
