@@ -241,7 +241,7 @@ default timeout: 60 seconds
 
 #### v0.23.0
 
-_2026/11/06_
+_2026/12/03_
 
 - `新增` host.camera 與 AutoJs6 指令碼的 camera 模組一致 (需要 3-Prism Camera 1.0.0 或以上與 AutoJs6 6.8.1 或以上): 列出鏡頭, 拍照, 開啟會話後逐影格分析畫面並控制閃光燈, 變焦, 曝光與對焦, 結果以 Promise 返回; 每個影格在回呼結束後自動回收, 處理不及時以新影格取代舊影格並計入捨棄影格數; 只需要新增的 camera.control 授權, 逐影格分析與照片都不需要影像授權 (照片用 host.camera.recycle 回收); samples/camera-frames.bun.js 示範逐影格分析與拍照
 - `新增` 相機會話關閉時 close 事件提供原因 (script, host, pluginUi, cameraDisconnected, policy, error); 使用者在 3-Prism Camera 的介面接管相機 (pluginUi) 時本次執行隨之結束, 與 AutoJs6 指令碼相同
@@ -261,6 +261,8 @@ _2026/11/06_
 - `優化` host.images.getScreenCaptureOptions 的 TypeScript 宣告增加 shared 與 participants 屬性 (需要 AutoJs6 6.8.1 或以上), 分別表示本次執行是否與其他指令碼, 執行或網頁共用螢幕擷取工作階段, 以及工作階段目前的參與者數
 - `優化` 在 AutoJs6 6.8.1 或以上產生的打包應用中, host.gallery, host.camera, host.terminal, host.installer, host.plugins.tools 與 host.yolo 無法使用 (這些模組只在 AutoJs6 中提供), 行為與 AutoJs6 指令碼一致: isAvailable 傳回 false, terminal.state 傳回 'unavailable', installer.status 傳回 {available: false, reason}, installer.authorizer.available 與 plugins.tools.list / providers 傳回空陣列, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應外掛無關
 - `優化` 在 AutoJs6 6.8.1 或以上產生的打包應用中, host.video / host.audio 只能錄製, host.files.batchRename 只保留歷史成員 (處理與重新命名需要的外掛只在 AutoJs6 中使用), 行為與 AutoJs6 指令碼一致: video / audio 的 isAvailable 傳回 false, cancelAll 傳回 0, batchRename.isAvailable 傳回 false, history 傳回空陣列, deleteHistory 傳回 false, clearHistory 傳回 0, undo 以 UNDO_UNAVAILABLE 拒絕, 其餘方法以 PACKAGED_APP_UNAVAILABLE 拒絕, 與裝置上是否安裝了對應外掛無關
+- `優化` 外掛中心中的使用說明重新撰寫, 分為開始使用, 主要功能, 在指令碼中使用, 執行需求與常見問題五部分
+- `優化` 外掛中心中的使用說明, README 與 TypeScript 宣告 (host-client.d.mts) 註解中的 AutoJs6 文件連結改為 GitHub Pages 上的位址 (supermonster003.github.io/AutoJs6-Documentation)
 
 #### v0.22.0
 

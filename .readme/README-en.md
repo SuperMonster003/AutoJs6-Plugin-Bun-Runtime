@@ -241,7 +241,7 @@ The roadmap answers two questions: what works now and what comes next. Checked i
 
 #### v0.23.0
 
-_2026/11/06_
+_2026/12/03_
 
 - `Feature` host.camera matches the camera module of AutoJs6 scripts (requires 3-Prism Camera 1.0.0 or later and AutoJs6 6.8.1 or later): list lenses, take pictures, and open a session to analyze frames one by one and control the flash, zoom, exposure and focus, with results returned as Promise values; each frame is recycled automatically when its callback ends, and when a script falls behind, newer frames replace older ones and are counted as dropped; only the new camera.control authorization is required: frame analysis and pictures need no image authorization (pictures are recycled with host.camera.recycle); samples/camera-frames.bun.js demonstrates frame analysis and taking a picture
 - `Feature` When a camera session closes, the close event reports the reason (script, host, pluginUi, cameraDisconnected, policy, error); when the user takes over the camera in the 3-Prism Camera interface (pluginUi), the current execution ends, as in AutoJs6 scripts
@@ -261,6 +261,8 @@ _2026/11/06_
 - `Improvement` The TypeScript declaration of host.images.getScreenCaptureOptions gains the shared and participants properties (requires AutoJs6 6.8.1 or later), telling whether this execution shares its screen capture session with other scripts, executions or web pages and how many participants the session currently has
 - `Improvement` In packaged apps built with AutoJs6 6.8.1 or later, host.gallery, host.camera, host.terminal, host.installer, host.plugins.tools and host.yolo are unavailable (these modules are only provided in AutoJs6) and behave as in AutoJs6 scripts: isAvailable returns false, terminal.state returns 'unavailable', installer.status returns {available: false, reason}, installer.authorizer.available and plugins.tools.list / providers return an empty array, and the other methods reject with PACKAGED_APP_UNAVAILABLE, whether or not the corresponding plugin is installed on the device
 - `Improvement` In packaged apps built with AutoJs6 6.8.1 or later, host.video / host.audio can only record and host.files.batchRename keeps only its history members (processing and renaming need plugins that are only used in AutoJs6), and they behave as in AutoJs6 scripts: video / audio isAvailable returns false and cancelAll returns 0, batchRename.isAvailable returns false, history returns an empty array, deleteHistory returns false, clearHistory returns 0, undo rejects with UNDO_UNAVAILABLE, and the other methods reject with PACKAGED_APP_UNAVAILABLE, whether or not the corresponding plugin is installed on the device
+- `Improvement` Rewrote the instructions shown in Plugin Center in five parts: getting started, main features, using it in scripts, requirements and FAQ
+- `Improvement` Links to the AutoJs6 documentation in the Plugin Center instructions, the README and the comments of the TypeScript declarations (host-client.d.mts) now point to GitHub Pages (supermonster003.github.io/AutoJs6-Documentation)
 
 #### v0.22.0
 

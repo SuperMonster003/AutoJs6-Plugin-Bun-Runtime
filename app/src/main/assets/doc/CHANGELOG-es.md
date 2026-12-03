@@ -6,7 +6,7 @@
 
 # v0.23.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `Función` host.camera coincide con el módulo camera de los scripts AutoJs6 (requiere 3-Prism Camera 1.0.0 o posterior y AutoJs6 6.8.1 o posterior): lista las lentes, toma fotos y abre una sesión para analizar fotogramas uno a uno y controlar el flash, el zoom, la exposición y el enfoque, con resultados como Promise; cada fotograma se recicla automáticamente al terminar su callback, y cuando un script se retrasa, los fotogramas nuevos reemplazan a los anteriores y se cuentan como descartados; solo se requiere la nueva autorización camera.control: ni el análisis de fotogramas ni las fotos necesitan autorización de imagen (las fotos se reciclan con host.camera.recycle); samples/camera-frames.bun.js demuestra el análisis fotograma a fotograma y la toma de fotos
 * `Función` Al cerrarse una sesión de cámara, el evento close indica el motivo (script, host, pluginUi, cameraDisconnected, policy, error); cuando el usuario toma el control de la cámara en la interfaz de 3-Prism Camera (pluginUi), la ejecución actual termina, igual que en los scripts AutoJs6
@@ -26,6 +26,8 @@
 * `Mejora` La declaración TypeScript de host.images.getScreenCaptureOptions incluye las propiedades shared y participants (requiere AutoJs6 6.8.1 o posterior), que indican si esta ejecución comparte su sesión de captura de pantalla con otros scripts, ejecuciones o páginas web y cuántos participantes tiene la sesión en ese momento
 * `Mejora` En las aplicaciones empaquetadas con AutoJs6 6.8.1 o posterior, host.gallery, host.camera, host.terminal, host.installer, host.plugins.tools y host.yolo no están disponibles (estos módulos solo se ofrecen en AutoJs6) y se comportan como en los scripts de AutoJs6: isAvailable devuelve false, terminal.state devuelve 'unavailable', installer.status devuelve {available: false, reason}, installer.authorizer.available y plugins.tools.list / providers devuelven un array vacío, y los demás métodos se rechazan con PACKAGED_APP_UNAVAILABLE, esté o no instalado el plugin correspondiente en el dispositivo
 * `Mejora` En las aplicaciones empaquetadas con AutoJs6 6.8.1 o posterior, host.video / host.audio solo pueden grabar y host.files.batchRename solo conserva sus miembros de historial (el procesamiento y el cambio de nombre necesitan plugins que solo se usan en AutoJs6), y se comportan como en los scripts de AutoJs6: isAvailable de video / audio devuelve false y cancelAll devuelve 0, batchRename.isAvailable devuelve false, history devuelve un array vacío, deleteHistory devuelve false, clearHistory devuelve 0, undo se rechaza con UNDO_UNAVAILABLE, y los demás métodos se rechazan con PACKAGED_APP_UNAVAILABLE, esté o no instalado el plugin correspondiente en el dispositivo
+* `Mejora` Se reescribieron las instrucciones del Centro de plugins en cinco partes: primeros pasos, funciones principales, uso en scripts, requisitos y preguntas frecuentes
+* `Mejora` Los enlaces a la documentación de AutoJs6 en las instrucciones del Centro de plugins, el README y los comentarios de las declaraciones TypeScript (host-client.d.mts) apuntan ahora a GitHub Pages (supermonster003.github.io/AutoJs6-Documentation)
 
 # v0.22.0
 

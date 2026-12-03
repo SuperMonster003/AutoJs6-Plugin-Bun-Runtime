@@ -6,7 +6,7 @@
   "changelog_label_dependency": "依存関係",
   "$data": {
     "v0.23.0": {
-      "released_date": "2026/11/06",
+      "released_date": "2026/12/03",
       "feature": [
         "host.camera を AutoJs6 スクリプトの camera モジュールと統一 (3-Prism Camera 1.0.0 以降と AutoJs6 6.8.1 以降が必要): レンズの一覧, 撮影, セッションを開いてフレームを 1 枚ずつ解析し, フラッシュ, ズーム, 露出, フォーカスを制御して結果を Promise で返す; 各フレームはコールバックの終了後に自動で回収され, 処理が追いつかない場合は新しいフレームが古いフレームを置き換えて破棄数に数えられる; 必要なのは新しい camera.control の許可のみで, フレームの解析と写真に画像の許可は不要 (写真は host.camera.recycle で回収); samples/camera-frames.bun.js でフレームごとの解析と撮影を示す",
         "カメラセッションが閉じると close イベントで理由 (script, host, pluginUi, cameraDisconnected, policy, error) を通知; ユーザーが 3-Prism Camera の画面でカメラを引き継いだ (pluginUi) 場合は今回の実行も終了し, AutoJs6 スクリプトと同じ動作",
@@ -27,7 +27,9 @@
         "host.video / host.audio の TypeScript 宣言 (Node.js プラグインの宣言から生成) を 3-Slate Studio のオプションと項目ごとに照合: 各メソッドのオプション, 戻り値, タイムライン (compose) のフィールドに正確な型が付き, エディターで補完とチェックができる; プラグインが受け付けない書き方 (frames の webp 形式, frame / thumbnail の height, toGif の dither 文字列) は宣言から削除し, flip に both を追加; host.video.record はサイズを指定しないとき端末の H.264 エンコーダーの能力に合わせた既定サイズを使う",
         "host.images.getScreenCaptureOptions の TypeScript 宣言に shared と participants プロパティを追加 (AutoJs6 6.8.1 以降が必要), この実行が他のスクリプト, 実行, Web ページと画面キャプチャセッションを共有しているかどうかと, セッションの現在の参加者数を示す",
         "AutoJs6 6.8.1 以降で生成したパッケージアプリでは host.gallery, host.camera, host.terminal, host.installer, host.plugins.tools, host.yolo を使用できず (これらのモジュールは AutoJs6 でのみ提供), AutoJs6 スクリプトと同じ動作になる: isAvailable は false, terminal.state は 'unavailable', installer.status は {available: false, reason}, installer.authorizer.available と plugins.tools.list / providers は空の配列を返し, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない",
-        "AutoJs6 6.8.1 以降で生成したパッケージアプリでは host.video / host.audio は録画 / 録音のみ, host.files.batchRename は履歴メンバーのみを使用でき (加工と名前変更に必要なプラグインは AutoJs6 でのみ使用), AutoJs6 スクリプトと同じ動作になる: video / audio の isAvailable は false, cancelAll は 0, batchRename.isAvailable は false, history は空の配列, deleteHistory は false, clearHistory は 0 を返し, undo は UNDO_UNAVAILABLE で, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない"
+        "AutoJs6 6.8.1 以降で生成したパッケージアプリでは host.video / host.audio は録画 / 録音のみ, host.files.batchRename は履歴メンバーのみを使用でき (加工と名前変更に必要なプラグインは AutoJs6 でのみ使用), AutoJs6 スクリプトと同じ動作になる: video / audio の isAvailable は false, cancelAll は 0, batchRename.isAvailable は false, history は空の配列, deleteHistory は false, clearHistory は 0 を返し, undo は UNDO_UNAVAILABLE で, その他のメソッドは PACKAGED_APP_UNAVAILABLE で拒否される; デバイスに対応するプラグインがインストールされているかどうかには関係しない",
+        "プラグインセンターの使い方の説明を, はじめに, 主な機能, スクリプトでの使い方, 動作要件, よくある質問の 5 部構成に書き直し",
+        "プラグインセンターの使い方の説明, README と TypeScript 宣言 (host-client.d.mts) のコメントにある AutoJs6 ドキュメントへのリンクを GitHub Pages 上のアドレス (supermonster003.github.io/AutoJs6-Documentation) に変更"
       ]
     },
     "v0.22.0": {

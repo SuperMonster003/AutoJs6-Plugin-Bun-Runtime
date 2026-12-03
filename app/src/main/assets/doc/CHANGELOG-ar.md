@@ -6,7 +6,7 @@
 
 # v0.23.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `ميزة` يطابق host.camera وحدة camera في سكربتات AutoJs6 (يتطلب 3-Prism Camera 1.0.0 أو أحدث و AutoJs6 6.8.1 أو أحدث): سرد العدسات والتقاط الصور وفتح جلسة لتحليل الإطارات واحدا تلو الآخر والتحكم بالفلاش والتكبير والتعريض والتركيز, وتعاد النتائج على هيئة Promise; يعاد تدوير كل إطار تلقائيا عند انتهاء رد النداء, وعندما يتأخر النص البرمجي تحل الإطارات الجديدة محل القديمة وتعد ضمن الإطارات المسقطة; يكفي الإذن الجديد camera.control وحده, ولا يتطلب تحليل الإطارات والصور الملتقطة أي إذن للصور (يعاد تدوير الصور الملتقطة عبر host.camera.recycle); يوضح samples/camera-frames.bun.js تحليل الإطارات واحدا تلو الآخر والتقاط صورة
 * `ميزة` عند إغلاق جلسة الكاميرا يذكر الحدث close السبب (script, host, pluginUi, cameraDisconnected, policy, error); وعندما يتولى المستخدم الكاميرا من واجهة 3-Prism Camera (pluginUi) ينتهي التنفيذ الحالي معها, كما في سكربتات AutoJs6
@@ -26,6 +26,8 @@
 * `تحسين` يتضمن تعريف TypeScript لـ host.images.getScreenCaptureOptions الآن الخاصيتين shared و participants (يتطلب AutoJs6 6.8.1 أو أحدث), وهما تبينان ما إذا كان هذا التنفيذ يتشارك جلسة التقاط الشاشة مع سكربتات أو عمليات تنفيذ أو صفحات ويب أخرى وعدد المشاركين الحاليين في الجلسة
 * `تحسين` في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث لا تتوفر host.gallery و host.camera و host.terminal و host.installer و host.plugins.tools و host.yolo (فهذه الوحدات متاحة في AutoJs6 فقط), وتتصرف كما في سكربتات AutoJs6: تعيد isAvailable القيمة false, وتعيد terminal.state القيمة 'unavailable', وتعيد installer.status القيمة {available: false, reason}, وتعيد installer.authorizer.available و plugins.tools.list / providers مصفوفة فارغة, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا
 * `تحسين` في التطبيقات المحزمة بواسطة AutoJs6 6.8.1 أو أحدث يمكن لـ host.video / host.audio التسجيل فقط, ولا يبقى من host.files.batchRename سوى دوال السجل (تحتاج المعالجة وإعادة التسمية إلى إضافات لا تُستخدم إلا في AutoJs6), ويكون السلوك كما في سكربتات AutoJs6: تعيد isAvailable في video / audio القيمة false, وتعيد cancelAll القيمة 0, وتعيد batchRename.isAvailable القيمة false, وتعيد history مصفوفة فارغة, وتعيد deleteHistory القيمة false, وتعيد clearHistory القيمة 0, وتُرفض undo بـ UNDO_UNAVAILABLE, وتُرفض بقية الدوال بـ PACKAGED_APP_UNAVAILABLE, سواء كانت الإضافة المقابلة مثبتة على الجهاز أم لا
+* `تحسين` إعادة كتابة تعليمات الاستخدام في مركز الإضافات في خمسة أقسام: البدء, والميزات الرئيسية, والاستخدام في السكربتات, والمتطلبات, والأسئلة الشائعة
+* `تحسين` روابط وثائق AutoJs6 في تعليمات الاستخدام في مركز الإضافات وفي README وفي تعليقات تعريفات TypeScript (host-client.d.mts) تشير الآن إلى GitHub Pages (supermonster003.github.io/AutoJs6-Documentation)
 
 # v0.22.0
 

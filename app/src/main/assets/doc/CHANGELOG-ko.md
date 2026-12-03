@@ -6,7 +6,7 @@
 
 # v0.23.0
 
-###### 2026/11/06
+###### 2026/12/03
 
 * `기능` host.camera가 AutoJs6 스크립트의 camera 모듈과 일치 (3-Prism Camera 1.0.0 이상 및 AutoJs6 6.8.1 이상 필요): 렌즈 목록, 사진 촬영, 세션을 열어 프레임을 하나씩 분석하고 플래시, 줌, 노출 및 초점을 제어하며 결과는 Promise로 반환; 각 프레임은 콜백이 끝나면 자동으로 회수되고, 처리가 밀리면 새 프레임이 이전 프레임을 대체하며 버린 프레임 수에 집계됨; 새 camera.control 권한만 필요하며 프레임 분석과 사진에는 이미지 권한이 필요하지 않음 (사진은 host.camera.recycle로 회수); samples/camera-frames.bun.js로 프레임별 분석과 사진 촬영을 제공
 * `기능` 카메라 세션이 닫히면 close 이벤트가 이유 (script, host, pluginUi, cameraDisconnected, policy, error)를 알림; 사용자가 3-Prism Camera 화면에서 카메라를 넘겨받으면 (pluginUi) 이번 실행도 함께 종료되며 AutoJs6 스크립트와 동일
@@ -26,6 +26,8 @@
 * `개선` host.images.getScreenCaptureOptions의 TypeScript 선언에 shared와 participants 속성 추가 (AutoJs6 6.8.1 이상 필요), 이번 실행이 다른 스크립트, 실행 또는 웹 페이지와 화면 캡처 세션을 공유하는지 여부와 세션의 현재 참여자 수를 나타냄
 * `개선` AutoJs6 6.8.1 이상으로 생성한 패키지 앱에서는 host.gallery, host.camera, host.terminal, host.installer, host.plugins.tools 및 host.yolo를 사용할 수 없으며 (이 모듈들은 AutoJs6에서만 제공), AutoJs6 스크립트와 동일하게 동작함: isAvailable은 false, terminal.state는 'unavailable', installer.status는 {available: false, reason}, installer.authorizer.available과 plugins.tools.list / providers는 빈 배열을 반환하고, 그 밖의 메서드는 PACKAGED_APP_UNAVAILABLE로 거부함; 기기에 해당 플러그인이 설치되어 있는지와 관계없음
 * `개선` AutoJs6 6.8.1 이상으로 생성한 패키지 앱에서는 host.video / host.audio는 녹화 / 녹음만, host.files.batchRename은 기록 멤버만 사용할 수 있으며 (가공과 이름 변경에 필요한 플러그인은 AutoJs6에서만 사용), AutoJs6 스크립트와 동일하게 동작함: video / audio의 isAvailable은 false, cancelAll은 0, batchRename.isAvailable은 false, history는 빈 배열, deleteHistory는 false, clearHistory는 0을 반환하고, undo는 UNDO_UNAVAILABLE로, 그 밖의 메서드는 PACKAGED_APP_UNAVAILABLE로 거부함; 기기에 해당 플러그인이 설치되어 있는지와 관계없음
+* `개선` 플러그인 센터의 사용 설명을 시작하기, 주요 기능, 스크립트에서 사용하기, 요구 사항, 자주 묻는 질문의 다섯 부분으로 다시 작성함
+* `개선` 플러그인 센터의 사용 설명, README, TypeScript 선언 (host-client.d.mts) 주석에 있는 AutoJs6 문서 링크를 GitHub Pages 주소 (supermonster003.github.io/AutoJs6-Documentation) 로 변경
 
 # v0.22.0
 
