@@ -64,4 +64,4 @@ await host.toast("Hello from Bun");
 - `OUTPUT_LIMIT`: Bun 輸出超過設定的位元組上限. 請減少 stdout 和 stderr 輸出後重新執行指令碼.
 - `RUNTIME_UNAVAILABLE`: Bun Runtime 無法使用. 請檢查裝置相容性; 如外掛程式檔案不完整, 請重新安裝外掛程式.
 
-宿主用戶端的全部能力見 [AutoJs6 文件 > 執行環境 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis), 其他資訊見 [專案主頁](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime).
+宿主用戶端的全部能力見 [AutoJs6 文件 > 執行環境 API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), 其他資訊見 [專案主頁](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime).

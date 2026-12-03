@@ -155,5 +155,5 @@
     }
   ],
   "instruction_faq_errors": "التعامل مع أخطاء التشغيل",
-  "instruction_p_more": "جميع إمكانات عميل المضيف في [وثائق AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis), ومعلومات أخرى في [صفحة المشروع]({{ repo_url }})."
+  "instruction_p_more": "جميع إمكانات عميل المضيف في [وثائق AutoJs6 > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), ومعلومات أخرى في [صفحة المشروع]({{ repo_url }})."
 }

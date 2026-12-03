@@ -155,5 +155,5 @@
     }
   ],
   "instruction_faq_errors": "実行時エラーの対処",
-  "instruction_p_more": "ホストクライアントのすべての機能は [AutoJs6 ドキュメント > ランタイム API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis) を, その他の情報は [プロジェクトページ]({{ repo_url }}) を参照してください."
+  "instruction_p_more": "ホストクライアントのすべての機能は [AutoJs6 ドキュメント > ランタイム API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) を, その他の情報は [プロジェクトページ]({{ repo_url }}) を参照してください."
 }

@@ -64,4 +64,4 @@ await host.toast("Hello from Bun");
 - `OUTPUT_LIMIT`: Bun 출력이 설정된 바이트 제한을 초과했습니다. stdout과 stderr 출력을 줄인 후 스크립트를 다시 실행하세요.
 - `RUNTIME_UNAVAILABLE`: Bun Runtime을 사용할 수 없습니다. 기기 호환성을 확인하고 파일이 불완전하면 플러그인을 다시 설치하세요.
 
-호스트 클라이언트의 모든 기능은 [AutoJs6 문서 > 런타임 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis)를, 그 밖의 정보는 [프로젝트 페이지](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime)를 참고하십시오.
+호스트 클라이언트의 모든 기능은 [AutoJs6 문서 > 런타임 API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis)를, 그 밖의 정보는 [프로젝트 페이지](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime)를 참고하십시오.

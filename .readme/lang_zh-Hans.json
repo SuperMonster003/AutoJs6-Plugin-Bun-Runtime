@@ -155,5 +155,5 @@
     }
   ],
   "instruction_faq_errors": "运行出错时的处理",
-  "instruction_p_more": "宿主客户端的全部能力见 [AutoJs6 文档 > 运行时 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis), 其他信息见 [项目主页]({{ repo_url }})."
+  "instruction_p_more": "宿主客户端的全部能力见 [AutoJs6 文档 > 运行时 API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), 其他信息见 [项目主页]({{ repo_url }})."
 }

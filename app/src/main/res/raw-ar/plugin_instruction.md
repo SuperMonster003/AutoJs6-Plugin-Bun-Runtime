@@ -64,4 +64,4 @@ await host.toast("Hello from Bun");
 - `OUTPUT_LIMIT`: تجاوزت مخرجات Bun حد البايتات المحدد. قلل مخرجات stdout وstderr, ثم شغل السكربت مجددا.
 - `RUNTIME_UNAVAILABLE`: Bun Runtime غير متاح. تحقق من توافق الجهاز وأعد تثبيت الإضافة إذا كانت ملفاتها غير مكتملة.
 
-جميع إمكانات عميل المضيف في [وثائق AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis), ومعلومات أخرى في [صفحة المشروع](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime).
+جميع إمكانات عميل المضيف في [وثائق AutoJs6 > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis), ومعلومات أخرى في [صفحة المشروع](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime).

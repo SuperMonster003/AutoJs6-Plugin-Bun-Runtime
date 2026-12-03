@@ -155,5 +155,5 @@
     }
   ],
   "instruction_faq_errors": "실행 오류 처리",
-  "instruction_p_more": "호스트 클라이언트의 모든 기능은 [AutoJs6 문서 > 런타임 API (Runtime APIs)](https://docs.autojs6.com/#/runtimeApis)를, 그 밖의 정보는 [프로젝트 페이지]({{ repo_url }})를 참고하십시오."
+  "instruction_p_more": "호스트 클라이언트의 모든 기능은 [AutoJs6 문서 > 런타임 API (Runtime APIs)](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis)를, 그 밖의 정보는 [프로젝트 페이지]({{ repo_url }})를 참고하십시오."
 }

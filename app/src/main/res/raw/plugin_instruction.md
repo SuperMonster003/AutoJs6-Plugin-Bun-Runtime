@@ -64,4 +64,4 @@ Possible. When the script is in a project with `project.json` or `package.json`,
 - `OUTPUT_LIMIT`: Bun output exceeded the configured byte limit. Reduce stdout and stderr output, then run the script again.
 - `RUNTIME_UNAVAILABLE`: Bun Runtime is unavailable. Check device compatibility and reinstall the plugin if its files are incomplete.
 
-See [AutoJs6 documentation > Runtime APIs](https://docs.autojs6.com/#/runtimeApis) for every capability of the host client, and the [project homepage](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime) for more information.
+See [AutoJs6 documentation > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) for every capability of the host client, and the [project homepage](https://github.com/SuperMonster003/AutoJs6-Plugin-Bun-Runtime) for more information.

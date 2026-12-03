@@ -155,5 +155,5 @@
     }
   ],
   "instruction_faq_errors": "Gestion des erreurs d'exécution",
-  "instruction_p_more": "Voir [Documentation AutoJs6 > Runtime APIs](https://docs.autojs6.com/#/runtimeApis) pour toutes les capacités du client hôte, et la [page du projet]({{ repo_url }}) pour plus d'informations."
+  "instruction_p_more": "Voir [Documentation AutoJs6 > Runtime APIs](https://supermonster003.github.io/AutoJs6-Documentation/#/runtimeApis) pour toutes les capacités du client hôte, et la [page du projet]({{ repo_url }}) pour plus d'informations."
 }
