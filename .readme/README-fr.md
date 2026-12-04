@@ -241,7 +241,7 @@ La feuille de route répond à deux questions: ce qui fonctionne maintenant et c
 
 #### v0.23.0
 
-_2026/12/03_
+_2026/12/05_
 
 - `Fonctionnalité` host.camera correspond au module camera des scripts AutoJs6 (nécessite 3-Prism Camera 1.0.0 ou ultérieur et AutoJs6 6.8.1 ou ultérieur): liste des objectifs, prise de photos, ouverture d'une session pour analyser les images une à une et contrôler le flash, le zoom, l'exposition et la mise au point, avec résultats sous forme de Promise; chaque image est recyclée automatiquement à la fin de son rappel, et quand un script prend du retard, les nouvelles images remplacent les anciennes et sont comptées comme abandonnées; seule la nouvelle autorisation camera.control est nécessaire: l'analyse des images et les photos ne demandent aucune autorisation d'image (les photos sont recyclées avec host.camera.recycle); samples/camera-frames.bun.js montre l'analyse image par image et la prise de photo
 - `Fonctionnalité` À la fermeture d'une session caméra, l'événement close indique la raison (script, host, pluginUi, cameraDisconnected, policy, error); quand l'utilisateur reprend la caméra dans l'interface de 3-Prism Camera (pluginUi), l'exécution en cours se termine, comme dans les scripts AutoJs6

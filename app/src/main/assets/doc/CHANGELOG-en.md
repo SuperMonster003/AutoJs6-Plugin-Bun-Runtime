@@ -6,7 +6,7 @@
 
 # v0.23.0
 
-###### 2026/12/03
+###### 2026/12/05
 
 * `Feature` host.camera matches the camera module of AutoJs6 scripts (requires 3-Prism Camera 1.0.0 or later and AutoJs6 6.8.1 or later): list lenses, take pictures, and open a session to analyze frames one by one and control the flash, zoom, exposure and focus, with results returned as Promise values; each frame is recycled automatically when its callback ends, and when a script falls behind, newer frames replace older ones and are counted as dropped; only the new camera.control authorization is required: frame analysis and pictures need no image authorization (pictures are recycled with host.camera.recycle); samples/camera-frames.bun.js demonstrates frame analysis and taking a picture
 * `Feature` When a camera session closes, the close event reports the reason (script, host, pluginUi, cameraDisconnected, policy, error); when the user takes over the camera in the 3-Prism Camera interface (pluginUi), the current execution ends, as in AutoJs6 scripts

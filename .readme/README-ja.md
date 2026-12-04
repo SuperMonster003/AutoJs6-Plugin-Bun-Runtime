@@ -241,7 +241,7 @@ Roadmap は 2 つの質問に答えます. いま何が使えるか, 次に何�
 
 #### v0.23.0
 
-_2026/12/03_
+_2026/12/05_
 
 - `機能` host.camera を AutoJs6 スクリプトの camera モジュールと統一 (3-Prism Camera 1.0.0 以降と AutoJs6 6.8.1 以降が必要): レンズの一覧, 撮影, セッションを開いてフレームを 1 枚ずつ解析し, フラッシュ, ズーム, 露出, フォーカスを制御して結果を Promise で返す; 各フレームはコールバックの終了後に自動で回収され, 処理が追いつかない場合は新しいフレームが古いフレームを置き換えて破棄数に数えられる; 必要なのは新しい camera.control の許可のみで, フレームの解析と写真に画像の許可は不要 (写真は host.camera.recycle で回収); samples/camera-frames.bun.js でフレームごとの解析と撮影を示す
 - `機能` カメラセッションが閉じると close イベントで理由 (script, host, pluginUi, cameraDisconnected, policy, error) を通知; ユーザーが 3-Prism Camera の画面でカメラを引き継いだ (pluginUi) 場合は今回の実行も終了し, AutoJs6 スクリプトと同じ動作

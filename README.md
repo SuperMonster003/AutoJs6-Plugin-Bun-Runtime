@@ -241,7 +241,7 @@ default timeout: 60 seconds
 
 #### v0.23.0
 
-_2026/12/03_
+_2026/12/05_
 
 - `新增` host.camera 与 AutoJs6 脚本的 camera 模块一致 (需要 3-Prism Camera 1.0.0 或以上与 AutoJs6 6.8.1 或以上): 列出镜头, 拍照, 打开会话后逐帧分析画面并控制闪光灯, 变焦, 曝光与对焦, 结果以 Promise 返回; 每一帧在回调结束后自动回收, 处理不过来时新帧替换旧帧并计入丢帧数; 只需要新增的 camera.control 授权, 逐帧分析与照片都不需要图像授权 (照片用 host.camera.recycle 回收); samples/camera-frames.bun.js 演示逐帧分析与拍照
 - `新增` 相机会话关闭时 close 事件给出原因 (script, host, pluginUi, cameraDisconnected, policy, error); 用户在 3-Prism Camera 的界面接管相机 (pluginUi) 时本次执行随之结束, 与 AutoJs6 脚本相同
